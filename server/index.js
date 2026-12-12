@@ -187,6 +187,8 @@ export async function handler(request, response) {
       if (ALLOWED_ORIGINS.includes(request.headers.origin)) headers['Access-Control-Allow-Origin'] = request.headers.origin
       response.writeHead(204, headers)
       response.end()
+    } else if (request.method === 'GET' && pathname === '/api/health') {
+      send(response, 200, { ok: true }, request)
     } else if (request.method === 'GET' && pathname === '/api/place-photos') {
       const { searchParams } = new URL(request.url, 'http://localhost')
       const photos = await placePhotos(searchParams.get('destinationId'), searchParams.get('placeId'))
