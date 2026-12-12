@@ -1,0 +1,71 @@
+.stay-planner { max-width: 1100px; margin: 0 auto 80px; border: 1px solid #405147; border-radius: 18px; padding: clamp(20px, 4vw, 40px); background: linear-gradient(145deg, #1d2b24, #15201b); color: #e6f0e7; }
+.stay-planner .eyebrow, .stay-planner .eyebrow span { color: #b6efc4; }
+.stay-planner h3 { margin: 6px 0 8px; font-family: 'Outfit', sans-serif; font-size: clamp(26px, 3vw, 36px); }
+.stay-planner h4 { margin: 0 0 10px; font-family: 'Outfit', sans-serif; font-size: 20px; }
+.stay-note { margin: 10px 0; color: #bdc9c1; font-size: 12px; line-height: 1.7; }
+.stay-error { margin: 12px 0; border-radius: 8px; padding: 10px 12px; color: #4a0d03; background: #ffbdb2; font-size: 12px; }
+
+.stay-tabs { display: inline-flex; margin: 16px 0; border: 1px solid #405147; border-radius: 999px; padding: 4px; }
+.stay-tabs button { border: 0; border-radius: 999px; padding: 9px 18px; color: #bdc9c1; background: none; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stay-tabs button.is-active { color: #0e2419; background: #b6efc4; }
+
+.stay-panel { display: grid; gap: 12px; }
+.stay-tiers { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; border: 0; padding: 0; }
+.stay-tiers legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.stay-tiers label { cursor: pointer; border: 1px solid #405147; border-radius: 999px; padding: 8px 16px; font-size: 12px; }
+.stay-tiers label.is-active { border-color: #b6efc4; background: #b6efc426; }
+.stay-tiers input { position: absolute; opacity: 0; pointer-events: none; }
+.stay-tiers label:focus-within { outline: 2px solid #b6efc4; outline-offset: 2px; }
+.stay-own { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.stay-own input, .stay-nights select { border: 1px solid #405147; border-radius: 8px; padding: 11px 12px; color: #f3f5ef; background: #111b16; font: inherit; font-size: 13px; }
+
+.stay-action, .stay-estimate, .stay-match button, .stay-advice-actions button { justify-self: start; border: 1px solid #b6efc4; border-radius: 8px; padding: 11px 18px; color: #e6f4e8; background: transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stay-estimate { margin-top: 8px; color: #0e2419; background: #b6efc4; }
+.stay-action:hover:not(:disabled), .stay-match button:hover, .stay-advice-actions button:hover { color: #0e2419; background: #b6efc4; }
+.stay-action:disabled, .stay-estimate:disabled { opacity: .6; cursor: wait; }
+.stay-match { display: grid; gap: 8px; justify-items: start; border-radius: 8px; padding: 12px; background: #111b16; font-size: 12px; }
+.stay-match p { margin: 0; }
+
+.stay-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.stay-card { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; border: 1px solid #405147; border-radius: 12px; padding: 16px; background: #111b16; }
+.stay-card strong { display: block; font-size: 15px; }
+.stay-card small { color: #a6e2ae; font-size: 11px; }
+.stay-card p { margin: 8px 0 0; color: #cfd9d1; font-size: 12px; line-height: 1.5; }
+.stay-card .stay-card-meta { color: #a9b8ad; font-size: 11px; }
+.stay-card-links { display: flex; flex-wrap: wrap; gap: 14px; }
+.stay-card a, .stay-note a { color: #b6efc4; }
+.stay-card button { border: 1px solid #b6efc4; border-radius: 8px; padding: 10px; color: #e6f4e8; background: transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stay-card button:hover:not(:disabled) { color: #0e2419; background: #b6efc4; }
+.stay-card button:disabled { color: #0e2419; background: #b6efc4; cursor: default; }
+
+.stay-chosen { margin-top: 24px; border-top: 1px solid #405147; padding-top: 20px; }
+.stay-chosen ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stay-chosen li { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-radius: 8px; padding: 10px 12px; background: #111b16; font-size: 13px; }
+.stay-chosen li button { border: 0; color: #ffbdb2; background: none; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.stay-nights { display: grid; gap: 8px; margin-top: 14px; font-size: 12px; }
+.stay-nights label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.stay-estimate-result { margin-top: 28px; border-top: 1px solid #405147; padding-top: 24px; }
+.stay-advice { margin-bottom: 18px; border-left: 3px solid #d5bd79; border-radius: 0 8px 8px 0; padding: 12px 14px; background: #d5bd7918; color: #f0e6c6; font-size: 12px; line-height: 1.6; }
+.stay-advice p { margin: 6px 0 0; }
+.stay-advice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.stay-totals { display: grid; gap: 1px; margin: 0; overflow: hidden; border-radius: 10px; background: #405147; }
+.stay-totals div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px; background: #111b16; font-size: 13px; }
+.stay-totals dt { color: #bdc9c1; }
+.stay-totals dd { margin: 0; text-align: right; font-weight: 700; }
+.stay-total-row { color: #0e2419; }
+.stay-totals .stay-total-row { background: #b6efc4; font-size: 15px; }
+.stay-totals .stay-total-row dt, .stay-totals .stay-total-row dd { color: #0e2419; }
+.stay-budget { margin: 10px 0; color: #b6efc4; font-size: 13px; font-weight: 700; }
+.stay-budget.is-over { color: #ffd38a; }
+
+.stay-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 20px; }
+.stay-day { border: 1px solid #405147; border-radius: 12px; padding: 14px; background: #111b16; }
+.stay-day header { display: grid; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid #33443a; }
+.stay-day header span { color: #a9b8ad; font-size: 11px; }
+.stay-day ol { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.stay-day li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; }
+.stay-time { color: #b6efc4; font-size: 12px; font-weight: 700; }
+.stay-day li strong, .stay-day li small { display: block; }
+.stay-day li strong { font-size: 13px; }
+.stay-day li small { margin-top: 3px; color: #a9b8ad; font-size: 11px; }

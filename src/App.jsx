@@ -1,26 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import DestinationPlanner from './DestinationPlanner'
+import { destinations } from './destinations'
+import SiteHeader from './SiteHeader'
 import './App.css'
-
-const destinations = [
-  {
-    id: 'kochi',
-    name: 'Kochi',
-    country: 'India',
-    description: 'Waterfront sunsets, historic streets, and Kerala flavors.',
-    image: 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=900&q=85',
-    imageAlt: 'A houseboat on Kerala’s backwaters',
-    label: 'Culture & coast',
-  },
-  {
-    id: 'bali',
-    name: 'Bali',
-    country: 'Indonesia',
-    description: 'Lush landscapes, island mornings, and places to unwind.',
-    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=900&q=85',
-    imageAlt: 'A temple beside a lake in Bali',
-    label: 'Nature & soul',
-  },
-]
 
 function Arrow({ diagonal = false }) {
   return <span aria-hidden="true">{diagonal ? '↗' : '→'}</span>
@@ -33,15 +15,6 @@ function SectionSparkles() {
         <span key={sparkle}>✦</span>
       ))}
     </span>
-  )
-}
-
-function Logo() {
-  return (
-    <a className="logo" href="#top" aria-label="Travel DIY home">
-      <span className="logo-mark" aria-hidden="true">✳</span>
-      travel<span className="logo-dot">.</span>diy
-    </a>
   )
 }
 
@@ -97,46 +70,6 @@ function HeroBackground() {
   )
 }
 
-function Header({ isPlanner }) {
-  return (
-    <header className={`site-header${isPlanner ? ' site-header--planner' : ''}`}>
-      <div className="nav-wrap">
-        <Logo />
-        <nav className="nav-links" aria-label="Main navigation">
-          <a href={isPlanner ? '#top' : '#destinations'}>Destinations</a>
-          <a href={isPlanner ? '#top' : '#how-it-works'}>How it works</a>
-        </nav>
-        <a className="nav-cta" href={isPlanner ? '#top' : '#destinations'}>
-          {isPlanner ? 'Back to exploring' : 'Start exploring'} <Arrow />
-        </a>
-      </div>
-    </header>
-  )
-}
-
-function PlannerPreview({ destination }) {
-  return (
-    <>
-      <Header isPlanner />
-      <main className="planner-page">
-        <div className="planner-content">
-          <a className="back-link" href="#top">← All destinations</a>
-          <p className="eyebrow"><span>✳</span> YOUR NEXT ADVENTURE</p>
-          <h1>Let’s dream up<br /><em>{destination.name}.</em></h1>
-          <p className="planner-description">
-            Your itinerary builder is coming soon. We’re working on a way to bring
-            your favorite spots, travel times, and food stops together in one thoughtful plan.
-          </p>
-          <a className="button button-dark" href="#top">Keep exploring <Arrow /></a>
-        </div>
-        <div className="planner-image" style={{ backgroundImage: `url("${destination.image}")` }}>
-          <span>{destination.name}, {destination.country}</span>
-        </div>
-      </main>
-    </>
-  )
-}
-
 function App() {
   const [hash, setHash] = useState(window.location.hash)
 
@@ -149,12 +82,12 @@ function App() {
   const destination = destinations.find((place) => hash === `#/plan/${place.id}`)
 
   if (destination) {
-    return <PlannerPreview destination={destination} />
+    return <DestinationPlanner key={destination.id} destination={destination} />
   }
 
   return (
     <>
-      <Header />
+      <SiteHeader />
       <main id="top">
         <section className="hero">
           <HeroBackground />
@@ -233,7 +166,7 @@ function App() {
               </a>
             ))}
           </div>
-          <p className="sample-note">A few destinations to inspire you. The itinerary builder is coming soon.</p>
+          <p className="sample-note">Choose a destination to browse curated spots and sketch a trip around your interests.</p>
         </section>
 
         <section className="how-section" id="how-it-works">
@@ -242,12 +175,12 @@ function App() {
             <div>
               <p className="eyebrow"><span>✳</span> THE TRAVEL-DIY WAY</p>
               <h2>A little less logistics.<br /><em>A lot more living.</em></h2>
-              <p className="how-intro">The best trips leave room for the unexpected. We’re building a better way to plan the rest.</p>
+              <p className="how-intro">The best trips leave room for the unexpected. Start with the places, dates, and pace that feel right to you.</p>
             </div>
             <div className="steps">
               <div><span>01</span><h3>Pick your place</h3><p>Start with a destination and the spots you can’t wait to see.</p></div>
               <div><span>02</span><h3>Make it yours</h3><p>Choose your days, your pace, and how you want to get around.</p></div>
-              <div><span>03</span><h3>Let the day unfold</h3><p>We’re working on thoughtful routes, travel times, and stops worth savoring.</p></div>
+              <div><span>03</span><h3>Let the day unfold</h3><p>Build a draft route now; live travel details can be added as services are connected.</p></div>
             </div>
           </div>
         </section>
@@ -259,7 +192,7 @@ function App() {
           <a className="button button-dark" href="#destinations">Explore destinations <Arrow /></a>
         </section>
       </main>
-      <footer><SectionSparkles /><div className="section-wrap footer-inner"><Logo /><p>Made for the places you’ll remember.</p><span>GO YOUR OWN WAY ✳</span></div></footer>
+      <footer><SectionSparkles /><div className="section-wrap footer-inner"><a className="logo" href="/#top" aria-label="Travel DIY home"><span className="logo-mark" aria-hidden="true">✳</span>travel<span className="logo-dot">.</span>diy</a><p>Made for the places you’ll remember.</p><span>GO YOUR OWN WAY ✳</span></div></footer>
     </>
   )
 }

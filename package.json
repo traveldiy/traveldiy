@@ -7,9 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api": "node --env-file=.env.local server/index.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "firebase": "^13.5.0",
+    "jose": "^6.3.1",
+    "leaflet": "^1.9.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

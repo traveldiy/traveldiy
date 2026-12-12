@@ -1,0 +1,527 @@
+import { useEffect, useMemo, useState } from 'react'
+import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore'
+import { useAuth } from './AuthContext'
+import { auth, db } from './firebase'
+import { isValidSavedTrip } from './tripValidation'
+import { nightStaysFor, ownStay, restorePlan, sanitizeStayChoice, sanitizeStayState, serializePlan } from './savedPlan'
+import SiteHeader from './SiteHeader'
+import Itinerary from './Itinerary'
+import StayChoice from './StayChoice'
+import StayPlanner from './StayPlanner'
+import { scrollToSection } from './scrollToSection'
+import './Planner.css'
+
+const currencies = ['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD']
+const dietOptions = [
+  { value: 'ANY', label: 'No preference', detail: 'Anything is fine' },
+  { value: 'VEGETARIAN', label: 'Vegetarian', detail: 'No meat or fish' },
+  { value: 'PURE_VEGETARIAN', label: 'Pure vegetarian', detail: 'No meat, fish, or eggs' },
+  { value: 'VEGAN', label: 'Vegan', detail: 'No animal products' },
+]
+
+function Sparkles() {
+  return <span className="planner-sparkles" aria-hidden="true">✦　✧　　 ✦　　✧</span>
+}
+
+function PlaceImage({ place }) {
+  const [failed, setFailed] = useState(false)
+
+  return (
+    <>
+      <div className="place-image">
+        {place.image && !failed ? (
+          <img src={place.image} alt={place.imageAlt} loading="lazy" onError={() => setFailed(true)} />
+        ) : (
+          <span className="place-image-placeholder">{failed ? 'Photo could not load' : 'Photo coming soon'}</span>
+        )}
+        <span className="place-category">{place.category}</span>
+      </div>
+      {place.imageCredit && (
+        <p className="place-image-credit">
+          Photo: <a href={place.imageCredit.source} target="_blank" rel="noreferrer">{place.imageCredit.author}</a>
+          {' · '}<a href={place.imageCredit.licenseUrl} target="_blank" rel="noreferrer">{place.imageCredit.license}</a>
+          {' · '}cropped
+        </p>
+      )}
+    </>
+  )
+}
+
+function dateLabel(date, dayOffset) {
+  if (!date) return `Day ${dayOffset + 1}`
+  const parsedDate = new Date(`${date}T12:00:00`)
+  parsedDate.setDate(parsedDate.getDate() + dayOffset)
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(parsedDate)
+}
+
+function makeDraft(startDate, dayCount, places) {
+  const placesPerDay = Math.ceil(places.length / dayCount)
+  return Array.from({ length: dayCount }, (_, dayIndex) => ({
+    label: dateLabel(startDate, dayIndex),
+    places: places.slice(dayIndex * placesPerDay, (dayIndex + 1) * placesPerDay),
+  }))
+}
+
+export default function DestinationPlanner({ destination }) {
+  const { user, loading: authLoading, error: authError } = useAuth()
+  const [selectedIds, setSelectedIds] = useState([])
+  const [group, setGroup] = useState('All')
+  const [startDate, setStartDate] = useState('')
+  const [startTime, setStartTime] = useState('09:00')
+  const [days, setDays] = useState('3')
+  const [travelers, setTravelers] = useState('2')
+  const [budget, setBudget] = useState('')
+  const [currency, setCurrency] = useState('USD')
+  const [transport, setTransport] = useState('DRIVE')
+  const [dietPreference, setDietPreference] = useState('ANY')
+  const [draft, setDraft] = useState(null)
+  const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
+  const [stayState, setStayState] = useState({ stays: [], assignments: [] })
+  const [staySeed, setStaySeed] = useState({ version: 0, stays: [], assignments: [] })
+  const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
+  const [tripsLoading, setTripsLoading] = useState(false)
+  const [tripError, setTripError] = useState('')
+  const [tripMessage, setTripMessage] = useState('')
+  const [aiExtra, setAiExtra] = useState(null)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [openedTripId, setOpenedTripId] = useState(null)
+  const [justSaved, setJustSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  const groups = ['All', ...new Set(destination.places.map((place) => place.group))]
+  const visiblePlaces = group === 'All'
+    ? destination.places
+    : destination.places.filter((place) => place.group === group)
+  const selectedPlaces = useMemo(
+    () => destination.places.filter((place) => selectedIds.includes(place.id)),
+    [destination.places, selectedIds],
+  )
+  const draftDayIds = useMemo(() => (draft ? draft.map((day) => day.places.map((place) => place.id)) : []), [draft])
+  const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+
+  useEffect(() => {
+    if (!user || !db) return undefined
+
+    const trips = query(
+      collection(db, 'users', user.uid, 'trips'),
+      where('destinationId', '==', destination.id),
+    )
+    return onSnapshot(trips, (snapshot) => {
+      const items = snapshot.docs.map((trip) => ({ id: trip.id, ...trip.data() }))
+      const timestamp = (item) => typeof item.createdAt?.toMillis === 'function' ? item.createdAt.toMillis() : 0
+      items.sort((a, b) => timestamp(b) - timestamp(a))
+      setSavedTripsState({ uid: user.uid, items })
+      setTripsLoading(false)
+      setTripError('')
+    }, (error) => {
+      setSavedTripsState({ uid: user.uid, items: [] })
+      setTripsLoading(false)
+      setTripError(`Could not load saved trips (${error.code}). Check Firestore setup and permissions.`)
+    })
+  }, [user, destination.id])
+
+  useEffect(() => {
+    if (!draft) setAiExtra(null)
+  }, [draft])
+
+  useEffect(() => {
+    if (!tripMessage && !tripError) return undefined
+    const timer = setTimeout(() => { setTripMessage(''); setTripError('') }, 5000)
+    return () => clearTimeout(timer)
+  }, [tripMessage, tripError])
+
+  useEffect(() => {
+    if (!justSaved) return undefined
+    const timer = setTimeout(() => setJustSaved(false), 3000)
+    return () => clearTimeout(timer)
+  }, [justSaved])
+
+  useEffect(() => {
+    setOpenedTripId(null)
+    setJustSaved(false)
+    setSavedTripsState({ uid: user?.uid || null, items: [] })
+    setTripError('')
+    setTripMessage('')
+    setTripsLoading(Boolean(user))
+  }, [user, destination.id])
+
+  function togglePlace(placeId) {
+    setSelectedIds((current) => (
+      current.includes(placeId)
+        ? current.filter((id) => id !== placeId)
+        : [...current, placeId]
+    ))
+    setDraft(null)
+  }
+
+  function changeStayChoice(choice) {
+    setStayChoice(choice)
+    const own = choice.mode === 'have' && choice.own ? [ownStay(choice.own)] : []
+    setStaySeed((current) => ({ version: current.version + 1, stays: own, assignments: [] }))
+  }
+
+  function modifyItinerary() {
+    setDraft(null)
+    setTimeout(() => document.getElementById('places')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+
+  async function planWithAi() {
+    if (!user || !selectedPlaces.length) return
+    if (!startDate) { setAiError('Choose a trip start date first.'); return }
+    setAiLoading(true)
+    setAiError('')
+    try {
+      const token = await auth.currentUser.getIdToken()
+      const response = await fetch('/api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          destinationId: destination.id,
+          placeIds: selectedPlaces.map((place) => place.id),
+          days: Number(days),
+          travelers: Number(travelers),
+          budget: Number(budget || 0),
+          currency,
+          transport,
+          dietPreference,
+          startTime,
+          ...(stayChoice.mode === 'have' && stayChoice.own && { stay: stayChoice.own }),
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'The AI planner is unavailable right now.')
+      const byId = new Map(selectedPlaces.map((place) => [place.id, place]))
+      setDraft(data.itinerary.days.map((day, index) => ({
+        label: dateLabel(startDate, index),
+        theme: day.theme,
+        places: day.stops.map((stop) => byId.get(stop.placeId)),
+        stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
+      })))
+      setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
+      setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    } catch (error) {
+      setAiError(error instanceof TypeError ? 'Could not reach the AI planner. Make sure the API server is running.' : error.message)
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  async function saveTrip() {
+    if (!user || !db || !draft) return
+    setSaving(true)
+    setTripMessage('')
+    setTripError('')
+    try {
+      const plan = serializePlan(draft, aiExtra)
+      const ref = await addDoc(collection(db, 'users', user.uid, 'trips'), {
+        ...(plan && { plan }),
+        stayChoice,
+        stayState,
+        destinationId: destination.id,
+        placeIds: selectedPlaces.map((place) => place.id),
+        startDate,
+        startTime,
+        days: Number(days),
+        travelers: Number(travelers),
+        budget: Number(budget),
+        currency,
+        transport,
+        dietPreference,
+        createdAt: serverTimestamp(),
+      })
+      setOpenedTripId(ref.id)
+      setJustSaved(true)
+      setTripMessage('Trip saved to your account.')
+    } catch (error) {
+      setTripError(`Could not save your trip (${error.code || 'unknown error'}). Check Firestore setup and try again.`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function loadTrip(trip) {
+    if (!isValidSavedTrip(trip, destination, currencies, dietOptions)) {
+      setTripError('This saved trip contains invalid or unavailable information and could not be opened.')
+      return
+    }
+    const places = destination.places.filter((place) => trip.placeIds.includes(place.id))
+    setSelectedIds(places.map((place) => place.id))
+    setStartDate(trip.startDate)
+    setStartTime(trip.startTime)
+    setDays(String(trip.days))
+    setTravelers(String(trip.travelers))
+    setBudget(String(trip.budget))
+    setCurrency(trip.currency)
+    setTransport(trip.transport)
+    setDietPreference(trip.dietPreference)
+    const restored = restorePlan(trip.plan, places, (index) => dateLabel(trip.startDate, index))
+    const savedChoice = sanitizeStayChoice(trip.stayChoice)
+    const savedStays = sanitizeStayState(trip.stayState)
+    setStayChoice(savedChoice || { mode: 'need', tier: '4-star', own: null })
+    setStaySeed((current) => ({ version: current.version + 1, stays: savedStays?.stays || [], assignments: savedStays?.assignments || [] }))
+    setDraft(restored ? restored.draft : makeDraft(trip.startDate, trip.days, places))
+    setAiExtra(restored ? restored.aiExtra : null)
+    setTripError('')
+    setOpenedTripId(trip.id)
+    setTripMessage(`Opened your trip from ${trip.startDate}. Your itinerary is shown below.`)
+    setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+
+  return (
+    <>
+      <SiteHeader isPlanner />
+      <main className="destination-page" id="top">
+        <section className="destination-hero" style={{ '--destination-image': `url("${destination.image}")` }}>
+          <div className="destination-hero-content">
+            <a className="destination-back" href="/#destinations">← All destinations</a>
+            <p className="eyebrow"><span>✳</span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
+            <h1>Find your way<br />around <em>{destination.name}.</em></h1>
+            <p className="destination-overview">{destination.overview}</p>
+            <a className="button planner-primary" href="#places" onClick={(event) => scrollToSection(event, 'places')}>Explore the guide <span aria-hidden="true">↓</span></a>
+          </div>
+          <div className="destination-hero-caption">
+            <span>{destination.name.toUpperCase()}</span>
+            <span>{destination.label.toUpperCase()}</span>
+          </div>
+        </section>
+
+        <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
+          <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} />
+          <aside className="dietary-banner">
+            <span className="dietary-banner-icon" aria-hidden="true">✳</span>
+            <div className="dietary-banner-copy">
+              <p className="eyebrow">FOOD THAT FITS YOUR WAY</p>
+              <h2>Pure vegetarian or vegan?<br /><em>We’ve got you covered.</em></h2>
+              <p>Choose your preference in trip details. We’ll keep it visible in your itinerary draft while tailored restaurant suggestions are in the works.</p>
+            </div>
+            <a href="#trip-planner" onClick={(event) => scrollToSection(event, 'trip-planner')}>Set my food preference <span aria-hidden="true">↓</span></a>
+          </aside>
+          {draft ? (
+            <Itinerary
+              destination={destination}
+              draft={draft}
+              startTime={startTime}
+              driving={transport === 'DRIVE'}
+              aiExtra={aiExtra}
+              nightStays={nightStaysFor(stayState, draft.length)}
+              dietLabel={dietOptions.find((option) => option.value === dietPreference).label}
+              onEditPlaces={modifyItinerary}
+            />
+          ) : (
+            <div className="places-panel" id="places">
+              <div className="planner-section-heading">
+                <p className="eyebrow"><span>✳</span> THE SHORTLIST</p>
+                <h2>Places to <em>make yours.</em></h2>
+                <p>Pick the stops you’d like to include. Visit durations are rough estimates; confirm opening hours and performance schedules before your trip.</p>
+              </div>
+              <div className="place-filters" aria-label="Filter places by collection">
+                {groups.map((item) => (
+                  <button
+                    type="button"
+                    className={group === item ? 'place-filter is-active' : 'place-filter'}
+                    aria-pressed={group === item}
+                    key={item}
+                    onClick={() => setGroup(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+              <div className="place-grid">
+                {visiblePlaces.map((place) => {
+                  const isSelected = selectedIds.includes(place.id)
+                  return (
+                    <article className={`place-card${isSelected ? ' is-selected' : ''}`} key={place.id}>
+                      <PlaceImage place={place} />
+                      <div className="place-card-content">
+                        <div className="place-title-row">
+                          <h3>{place.name}</h3>
+                          <span className="place-duration">{place.duration}</span>
+                        </div>
+                        <p>{place.description}</p>
+                        <button
+                          type="button"
+                          className={isSelected ? 'place-add is-added' : 'place-add'}
+                          aria-pressed={isSelected}
+                          onClick={() => togglePlace(place.id)}
+                        >
+                          {isSelected ? 'Added to your trip' : 'Add to my trip'}
+                          <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </div>
+
+          )}
+
+          <aside className="planner-sidebar" id="trip-planner">
+            <div className="planner-sidebar-heading">
+              <p className="eyebrow"><span>✳</span> YOUR TRIP, YOUR PACE</p>
+              <h2>Shape your <em>plan.</em></h2>
+              <p>Choose your dates and travel preferences to arrange your selected places into a simple draft.</p>
+            </div>
+
+            <div className="selected-summary">
+              <div className="selected-summary-heading">
+                <h3>Your shortlist</h3>
+                <span>{selectedPlaces.length} {selectedPlaces.length === 1 ? 'place' : 'places'}</span>
+              </div>
+              {selectedPlaces.length ? (
+                <ul>
+                  {selectedPlaces.map((place) => (
+                    <li key={place.id}>
+                      <span>{place.name}</span>
+                      <button type="button" onClick={() => togglePlace(place.id)} aria-label={`Remove ${place.name}`}>
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="empty-shortlist">Add a place from the guide to start your shortlist.</p>
+              )}
+            </div>
+
+            <section className="saved-trips" id="saved-trips" aria-labelledby="saved-trips-heading">
+              <h3 id="saved-trips-heading">Saved trips</h3>
+              {authError ? <p>{authError}</p> : authLoading ? <p>Checking your account…</p> : !user ? (
+                <p>Log in using the header to save and open trips across devices.</p>
+              ) : tripsLoading ? <p>Loading saved trips…</p> : savedTrips.length ? (
+                <ul>
+                  {savedTrips.map((trip) => (
+                    <li key={trip.id} className={trip.id === openedTripId ? 'is-open' : undefined}>
+                      <span>{trip.startDate} · {trip.days} {trip.days === 1 ? 'day' : 'days'}</span>
+                      <button type="button" onClick={() => loadTrip(trip)} aria-current={trip.id === openedTripId ? 'true' : undefined}>{trip.id === openedTripId ? '✓ Opened' : 'Open'}</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>No saved trips for {destination.name} yet.</p>}
+              {tripError && <p className="trip-error" role="alert">{tripError}</p>}
+              {tripMessage && <p className="trip-message" role="status">{tripMessage}</p>}
+            </section>
+
+            <form className="trip-form" onSubmit={(event) => { event.preventDefault(); planWithAi() }}>
+              <label>
+                Trip start date
+                <input type="date" required value={startDate} onChange={(event) => { setStartDate(event.target.value); setDraft(null) }} />
+              </label>
+              <div className="form-grid">
+                <label>
+                  Number of days
+                  <input type="number" min="1" max="14" required value={days} onChange={(event) => { setDays(event.target.value); setDraft(null) }} />
+                </label>
+                <label>
+                  Start time
+                  <input type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); setDraft(null) }} />
+                </label>
+              </div>
+              <label>
+                Travelers
+              <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />
+              </label>
+              <label>
+                Total trip budget
+                <div className="budget-input">
+                  <input type="number" min="1" step="any" required value={budget} onChange={(event) => { setBudget(event.target.value); setDraft(null) }} />
+                  <select aria-label="Budget currency" value={currency} onChange={(event) => { setCurrency(event.target.value); setDraft(null) }}>
+                    {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
+                  </select>
+                </div>
+              </label>
+              <p className="form-note">
+                Local currency: {destination.localCurrency}. Live exchange conversion is not connected yet.
+              </p>
+              <fieldset className="transport-options">
+                <legend>Getting around</legend>
+                <label>
+                  <input type="radio" name="transport" value="DRIVE" checked={transport === 'DRIVE'} onChange={(event) => { setTransport(event.target.value); setDraft(null) }} />
+                  Driving
+                </label>
+                <label>
+                  <input type="radio" name="transport" value="TRANSIT" checked={transport === 'TRANSIT'} onChange={(event) => { setTransport(event.target.value); setDraft(null) }} />
+                  Public transit
+                </label>
+              </fieldset>
+              <fieldset className="diet-options">
+                <legend>Food preference</legend>
+                {dietOptions.map((option) => (
+                  <label
+                    className={`diet-option${dietPreference === option.value ? ' is-selected' : ''}`}
+                    key={option.value}
+                  >
+                    <input
+                      type="radio"
+                      name="dietPreference"
+                      value={option.value}
+                      checked={dietPreference === option.value}
+                      onChange={(event) => { setDietPreference(event.target.value); setDraft(null) }}
+                    />
+                    <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+                  </label>
+                ))}
+              </fieldset>
+              <p className="form-note">Your preference appears in the draft; live restaurant filtering is not connected yet.</p>
+              <button className="button planner-primary planner-submit" type="submit" disabled={!user || !selectedPlaces.length || aiLoading}>
+                {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true">↗</span>
+              </button>
+              {aiError && <p className="trip-error ai-error" role="alert">{aiError}</p>}
+            </form>
+
+            {draft && (
+              <section className="draft-plan" aria-live="polite">
+                <p className="eyebrow"><span>✳</span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
+                <h3>{startDate ? `Starting ${startDate}` : 'Your itinerary'}</h3>
+                <p className="draft-meta">
+                  {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {currency} {Number(budget).toLocaleString()} total · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}
+                </p>
+                <p className="itinerary-note">Your day-by-day plan, photos and maps are on the left.</p>
+                <button className={`save-trip${justSaved ? ' is-saved' : ''}`} type="button" disabled={!user || saving} onClick={saveTrip}>
+                  {saving ? 'Saving…' : justSaved ? '✓ Trip saved' : user ? 'Save trip to my account' : 'Log in to save this trip'}
+                </button>
+                <button className="back-to-places" type="button" onClick={modifyItinerary}>Modify itinerary</button>
+              </section>
+            )}
+          </aside>
+        </section>
+
+        {draft && (
+          <StayPlanner
+            destination={destination}
+            days={draftDayIds}
+            startTime={startTime}
+            travelers={travelers}
+            budget={budget}
+            currency={currency}
+            transport={transport}
+            user={user}
+            key={staySeed.version}
+            initialTier={stayChoice.tier}
+            initialStays={staySeed.stays}
+            initialAssignments={staySeed.assignments}
+            onStaysChange={setStayState}
+          />
+        )}
+
+        <section className="planner-integration-note">
+          <Sparkles />
+          <div>
+            <p className="eyebrow">THE NEXT LAYER</p>
+            <h2>Thoughtful planning,<br /><em>with the details to match.</em></h2>
+            <p>Gemini planning, Google Routes travel estimates, and live Open Exchange Rates conversions can be connected when those services are configured.</p>
+          </div>
+          <a className="destination-back" href="/#destinations">← Explore another destination</a>
+        </section>
+      </main>
+      {(tripMessage || tripError) && (
+        <div className={`trip-toast${tripError ? ' trip-toast--error' : ''}`} role={tripError ? 'alert' : 'status'}>
+          <span aria-hidden="true">{tripError ? '!' : '✓'}</span>
+          {tripError || tripMessage}
+        </div>
+      )}
+    </>
+  )
+}
