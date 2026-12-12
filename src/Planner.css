@@ -189,3 +189,6 @@
   .destination-page { padding-top: 120px; }
   .places-panel, .itinerary, .stay-choice, .planner-sidebar { scroll-margin-top: 128px; }
 }
+
+/* Frosted panel keeps text readable on every weather wallpaper. */
+.places-panel, .itinerary { box-sizing: border-box; border: 1px solid #ffffff1f; border-radius: 22px; padding: clamp(18px, 3vw, 34px); background: #0c1613d9; box-shadow: 0 18px 50px #0000004d; backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
