@@ -1,4 +1,5 @@
-.destination-page { min-height: 100vh; padding-top: 88px; background: #10191c; color: #f3f5ef; }
+.destination-page { position: relative; min-height: 100vh; padding-top: 88px; background: #10191c; color: #f3f5ef; }
+.destination-page > :not(.weather-backdrop) { position: relative; z-index: 1; }
 .destination-hero { position: relative; isolation: isolate; display: flex; min-height: min(660px, 72vw); align-items: center; overflow: hidden; padding: 85px 9%; background: #182b25; }
 .destination-hero::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, #07120fe8 0%, #091512bf 42%, #0915123d 100%), var(--destination-image) center 48% / cover; }
 .destination-hero::after { position: absolute; z-index: -1; inset: 0; content: ''; opacity: .16; background-image: linear-gradient(#bceac01b 1px, transparent 1px), linear-gradient(90deg, #bceac01b 1px, transparent 1px); background-size: 64px 64px; mask-image: linear-gradient(90deg, #000, transparent 85%); }

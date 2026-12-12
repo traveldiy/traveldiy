@@ -6,6 +6,8 @@ import { auth, db } from './firebase'
 import { isValidSavedTrip } from './tripValidation'
 import { nightStaysFor, ownStay, restorePlan, sanitizeStayChoice, sanitizeStayState, serializePlan } from './savedPlan'
 import SiteHeader from './SiteHeader'
+import WeatherBackdrop from './WeatherBackdrop'
+import { defaultWeather, fetchWeather, weatherIcons } from './weather'
 import Itinerary from './Itinerary'
 import StayChoice from './StayChoice'
 import StayPlanner from './StayPlanner'
@@ -76,6 +78,7 @@ export default function DestinationPlanner({ destination }) {
   const [transport, setTransport] = useState('DRIVE')
   const [dietPreference, setDietPreference] = useState('ANY')
   const [draft, setDraft] = useState(null)
+  const [weather, setWeather] = useState(defaultWeather)
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
   const [staySeed, setStaySeed] = useState({ version: 0, stays: [], assignments: [] })
@@ -98,6 +101,23 @@ export default function DestinationPlanner({ destination }) {
     () => destination.places.filter((place) => selectedIds.includes(place.id)),
     [destination.places, selectedIds],
   )
+  const centre = useMemo(() => ({
+    lat: destination.places.reduce((sum, place) => sum + place.lat, 0) / destination.places.length,
+    lng: destination.places.reduce((sum, place) => sum + place.lng, 0) / destination.places.length,
+  }), [destination.places])
+
+  useEffect(() => {
+    const dayCount = Number(days)
+    if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) { setWeather(defaultWeather); return undefined }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      fetchWeather({ ...centre, startDate, days: dayCount }, controller.signal)
+        .then(setWeather)
+        .catch(() => { if (!controller.signal.aborted) setWeather(defaultWeather) })
+    }, 400)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [startDate, days, centre])
+
   const draftDayIds = useMemo(() => (draft ? draft.map((day) => day.places.map((place) => place.id)) : []), [draft])
   const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
 
@@ -273,9 +293,13 @@ export default function DestinationPlanner({ destination }) {
     <>
       <SiteHeader isPlanner />
       <main className="destination-page" id="top">
+        <WeatherBackdrop condition={weather.condition} />
         <section className="destination-hero" style={{ '--destination-image': `url("${destination.image}")` }}>
           <div className="destination-hero-content">
             <a className="destination-back" href="/#destinations">← All destinations</a>
+            <p className="weather-chip">
+              {weather.source === 'default' ? 'Pick your dates to see the weather' : <>{weather.label}{weather.high != null && ` · ${weather.low}–${weather.high}°C`} <small>{weather.source === 'forecast' ? 'forecast for your dates' : 'typical for these dates'}</small></>}
+            </p>
             <p className="eyebrow"><span><Star /></span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
             <h1>Find your way<br />around <em>{destination.name}.</em></h1>
             <p className="destination-overview">{destination.overview}</p>
@@ -420,6 +444,26 @@ export default function DestinationPlanner({ destination }) {
                   <input type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); setDraft(null) }} />
                 </label>
               </div>
+              {weather.daily?.length > 0 && (
+                <div className="weather-forecast" aria-live="polite">
+                  <p className="weather-forecast-title">
+                    Expect {weather.label.toLowerCase()} weather, around {weather.low}–{weather.high}°C
+                  </p>
+                  <p className="weather-forecast-note">
+                    {weather.source === 'forecast' ? 'Forecast for your dates.' : 'Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide.'}
+                  </p>
+                  <ul>
+                    {weather.daily.map((day) => (
+                      <li key={day.date}>
+                        <span>{new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${day.date}T12:00:00`))}</span>
+                        <span aria-hidden="true">{weatherIcons[day.condition]}</span>
+                        <span>{day.label}</span>
+                        <strong>{day.low}–{day.high}°C</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <label>
                 Travelers
               <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />
