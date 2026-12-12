@@ -8,7 +8,7 @@ import { buildPrompt, itinerarySchema, validateItinerary } from './itinerary.js'
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',')
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,https://traveldiy.vercel.app').split(',')
 // Stay well inside Gemini free-tier limits (per-minute and per-day request caps).
 const USER_LIMIT = { perMinute: 2, perDay: 20 }
 const GLOBAL_LIMIT_PER_DAY = Number(process.env.GLOBAL_DAILY_LIMIT || 200)
@@ -65,6 +65,11 @@ async function authenticate(request) {
 }
 
 async function readJson(request) {
+  // Vercel pre-parses the body, so the stream is already consumed there.
+  if (request.body !== undefined) {
+    if (request.body && typeof request.body === 'object' && JSON.stringify(request.body).length <= MAX_BODY_BYTES) return request.body
+    throw new HttpError(400, 'Request body must be valid JSON.')
+  }
   const chunks = []
   let size = 0
   for await (const chunk of request) {
@@ -171,7 +176,7 @@ function send(response, status, body, request) {
   response.end(JSON.stringify(body))
 }
 
-createServer(async (request, response) => {
+export async function handler(request, response) {
   try {
     const { pathname } = new URL(request.url, 'http://localhost')
     if (request.method === 'OPTIONS') {
@@ -198,4 +203,8 @@ createServer(async (request, response) => {
     if (!(error instanceof HttpError)) console.error(error)
     send(response, error.status || 500, { error: error.status ? error.message : 'Something went wrong.' }, request)
   }
-}).listen(PORT, () => console.log(`API listening on http://localhost:${PORT} (model ${MODEL})`))
+}
+
+if (!process.env.VERCEL) {
+  createServer(handler).listen(PORT, () => console.log(`API listening on http://localhost:${PORT} (model ${MODEL})`))
+}
