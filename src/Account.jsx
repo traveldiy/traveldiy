@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Star } from './Icons'
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -117,7 +118,7 @@ export default function Account() {
         <div className="account-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !busy) close() }}>
           <div ref={dialogRef} className="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" onKeyDown={handleDialogKeyDown}>
             <button type="button" className="account-close" onClick={close} disabled={busy} aria-label="Close account dialog">×</button>
-            <p className="eyebrow"><span>✳</span> YOUR TRAVEL DIY ACCOUNT</p>
+            <p className="eyebrow"><span><Star /></span> YOUR TRAVEL DIY ACCOUNT</p>
             {user ? (
               <>
                 <h2 id="account-title">Welcome <em>back.</em></h2>

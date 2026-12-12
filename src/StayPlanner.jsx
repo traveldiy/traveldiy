@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Star, Arrow } from './Icons'
 import { apiPost } from './api'
 import { ownStay } from './savedPlan'
 import './StayPlanner.css'
@@ -34,8 +35,8 @@ function StayCard({ hotel, currency, chosen, onChoose }) {
           {hotel.priceSource && <> · <a href={hotel.priceSource} target="_blank" rel="noreferrer">price source</a></>}
         </p>
         <p className="stay-card-links">
-          {hotel.website && <a href={hotel.website} target="_blank" rel="noreferrer">Official website ↗</a>}
-          <a href={hotel.mapsUrl} target="_blank" rel="noreferrer">View on map ↗</a>
+          {hotel.website && <a href={hotel.website} target="_blank" rel="noreferrer">Official website <Arrow diagonal /></a>}
+          <a href={hotel.mapsUrl} target="_blank" rel="noreferrer">View on map <Arrow diagonal /></a>
         </p>
       </div>
       <button type="button" onClick={() => onChoose(hotel)} disabled={chosen}>{chosen ? '✓ Selected' : 'Choose this stay'}</button>
@@ -129,7 +130,7 @@ export default function StayPlanner({ destination, days, startTime, travelers, b
   if (!user) {
     return (
       <section className="stay-planner" id="stay-planner">
-        <p className="eyebrow"><span>✳</span> STAY & COSTS</p>
+        <p className="eyebrow"><span><Star /></span> STAY & COSTS</p>
         <p className="stay-note">Log in to get stay recommendations and a cost, distance and time estimate for this plan.</p>
       </section>
     )
@@ -146,7 +147,7 @@ export default function StayPlanner({ destination, days, startTime, travelers, b
 
   return (
     <section className="stay-planner" id="stay-planner" aria-labelledby="stay-heading">
-      <p className="eyebrow"><span>✳</span> STAY & COSTS</p>
+      <p className="eyebrow"><span><Star /></span> STAY & COSTS</p>
       <h3 id="stay-heading">Where will you stay?</h3>
       <p className="stay-note">Each day starts and ends at your stay. We’ll estimate distance, driving time, fuel and stay costs from real road routes.</p>
 

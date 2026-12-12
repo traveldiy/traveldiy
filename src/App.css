@@ -219,3 +219,14 @@ footer { --sparkle: #d3c8ff; --grid: #afa3e926; position: relative; isolation: i
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
 }
+
+@media (max-width: 800px) {
+  .site-header--planner .nav-links { position: absolute; top: 72px; left: 0; right: 0; display: flex; gap: 6px; padding: 8px 16px; border: 0; border-radius: 0; overflow-x: auto; background: #0d5134; white-space: nowrap; scrollbar-width: none; }
+  .site-header--planner .nav-links a { flex: none; padding: 8px 14px; border: 1px solid #ffffff38; }
+}
+
+.icon { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; flex: none; }
+.icon-arrow { width: 1.15em; height: 1.15em; }
+.nav-cta span .icon, .travel-card-icon .icon { width: 17px; height: 17px; vertical-align: middle; }
+.logo-mark .icon { width: 62%; height: 62%; vertical-align: middle; }
+.logo-mark { line-height: 0; }

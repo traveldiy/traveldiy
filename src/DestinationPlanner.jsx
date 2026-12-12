@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Star, Arrow } from './Icons'
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
 import { auth, db } from './firebase'
@@ -275,7 +276,7 @@ export default function DestinationPlanner({ destination }) {
         <section className="destination-hero" style={{ '--destination-image': `url("${destination.image}")` }}>
           <div className="destination-hero-content">
             <a className="destination-back" href="/#destinations">← All destinations</a>
-            <p className="eyebrow"><span>✳</span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
+            <p className="eyebrow"><span><Star /></span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
             <h1>Find your way<br />around <em>{destination.name}.</em></h1>
             <p className="destination-overview">{destination.overview}</p>
             <a className="button planner-primary" href="#places" onClick={(event) => scrollToSection(event, 'places')}>Explore the guide <span aria-hidden="true">↓</span></a>
@@ -289,7 +290,7 @@ export default function DestinationPlanner({ destination }) {
         <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
           <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} />
           <aside className="dietary-banner">
-            <span className="dietary-banner-icon" aria-hidden="true">✳</span>
+            <span className="dietary-banner-icon" aria-hidden="true"><Star /></span>
             <div className="dietary-banner-copy">
               <p className="eyebrow">FOOD THAT FITS YOUR WAY</p>
               <h2>Pure vegetarian or vegan?<br /><em>We’ve got you covered.</em></h2>
@@ -311,7 +312,7 @@ export default function DestinationPlanner({ destination }) {
           ) : (
             <div className="places-panel" id="places">
               <div className="planner-section-heading">
-                <p className="eyebrow"><span>✳</span> THE SHORTLIST</p>
+                <p className="eyebrow"><span><Star /></span> THE SHORTLIST</p>
                 <h2>Places to <em>make yours.</em></h2>
                 <p>Pick the stops you’d like to include. Visit durations are rough estimates; confirm opening hours and performance schedules before your trip.</p>
               </div>
@@ -360,7 +361,7 @@ export default function DestinationPlanner({ destination }) {
 
           <aside className="planner-sidebar" id="trip-planner">
             <div className="planner-sidebar-heading">
-              <p className="eyebrow"><span>✳</span> YOUR TRIP, YOUR PACE</p>
+              <p className="eyebrow"><span><Star /></span> YOUR TRIP, YOUR PACE</p>
               <h2>Shape your <em>plan.</em></h2>
               <p>Choose your dates and travel preferences to arrange your selected places into a simple draft.</p>
             </div>
@@ -466,14 +467,14 @@ export default function DestinationPlanner({ destination }) {
               </fieldset>
               <p className="form-note">Your preference appears in the draft; live restaurant filtering is not connected yet.</p>
               <button className="button planner-primary planner-submit" type="submit" disabled={!user || !selectedPlaces.length || aiLoading}>
-                {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true">↗</span>
+                {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
               </button>
               {aiError && <p className="trip-error ai-error" role="alert">{aiError}</p>}
             </form>
 
             {draft && (
               <section className="draft-plan" aria-live="polite">
-                <p className="eyebrow"><span>✳</span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
+                <p className="eyebrow"><span><Star /></span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
                 <h3>{startDate ? `Starting ${startDate}` : 'Your itinerary'}</h3>
                 <p className="draft-meta">
                   {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {currency} {Number(budget).toLocaleString()} total · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}

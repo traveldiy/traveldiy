@@ -1,15 +1,12 @@
 import Account from './Account'
+import { Star, Arrow } from './Icons'
 import { useAuth } from './AuthContext'
 import { scrollToSection } from './scrollToSection'
-
-function Arrow() {
-  return <span aria-hidden="true">→</span>
-}
 
 function Logo() {
   return (
     <a className="logo" href="/#top" aria-label="Travel DIY home">
-      <span className="logo-mark" aria-hidden="true">✳</span>
+      <span className="logo-mark" aria-hidden="true"><Star /></span>
       travel<span className="logo-dot">.</span>diy
     </a>
   )
@@ -22,6 +19,7 @@ export default function SiteHeader({ isPlanner = false }) {
       <div className="nav-wrap">
         <Logo />
         <nav className="nav-links" aria-label="Main navigation">
+          {isPlanner && <a href="#stay-choice" onClick={(event) => scrollToSection(event, 'stay-choice')}>Stays</a>}
           <a href={isPlanner ? '#places' : '/#destinations'} onClick={isPlanner ? (event) => scrollToSection(event, 'places') : undefined}>Destinations</a>
           <a href={isPlanner ? '#trip-planner' : '/#how-it-works'} onClick={isPlanner ? (event) => scrollToSection(event, 'trip-planner') : undefined}>How it works</a>
           {user && (

@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { Star, Arrow } from './Icons'
 import DestinationPlanner from './DestinationPlanner'
 import { destinations } from './destinations'
 import SiteHeader from './SiteHeader'
 import './App.css'
-
-function Arrow({ diagonal = false }) {
-  return <span aria-hidden="true">{diagonal ? '↗' : '→'}</span>
-}
 
 function SectionSparkles() {
   return (
@@ -94,7 +91,7 @@ function App() {
           <div className="hero-orbit hero-orbit-one" aria-hidden="true" />
           <div className="hero-orbit hero-orbit-two" aria-hidden="true" />
           <div className="hero-copy">
-            <p className="eyebrow"><span>✳</span> YOUR NEXT ADVENTURE STARTS HERE</p>
+            <p className="eyebrow"><span><Star /></span> YOUR NEXT ADVENTURE STARTS HERE</p>
             <h1>Travel your<br /><em>own</em> way<span className="heading-dot">.</span></h1>
             <p className="hero-description">
               Your places. Your pace. A more thoughtful way to turn
@@ -117,13 +114,13 @@ function App() {
             <div className="travel-orb" aria-hidden="true">
               <div className="orb-ring orb-ring-one" />
               <div className="orb-ring orb-ring-two" />
-              <span>✳</span>
+              <span><Star /></span>
             </div>
-            <span className="hero-sparkle sparkle-one" aria-hidden="true">✳</span>
+            <span className="hero-sparkle sparkle-one" aria-hidden="true"><Star /></span>
             <span className="hero-sparkle sparkle-two" aria-hidden="true">✦</span>
-            <div className="travel-stamp" aria-hidden="true"><span>MADE FOR</span><strong>going<br />places.</strong><span>✳ &nbsp; TRAVEL DIY</span></div>
+            <div className="travel-stamp" aria-hidden="true"><span>MADE FOR</span><strong>going<br />places.</strong><span><Star /> &nbsp; TRAVEL DIY</span></div>
             <div className="travel-card" aria-hidden="true">
-              <span className="travel-card-icon">↗</span>
+              <span className="travel-card-icon"><Arrow diagonal /></span>
               <div><small>THE WORLD IS WAITING</small><strong>Let’s go somewhere.</strong></div>
             </div>
           </div>
@@ -131,13 +128,13 @@ function App() {
 
         <div className="journey-divider">
           <div className="journey-divider-inner">
-            <div className="journey-compass" aria-hidden="true"><span>✳</span></div>
+            <div className="journey-compass" aria-hidden="true"><span><Star /></span></div>
             <div className="journey-message">
               <span>THE ART OF GOING YOUR OWN WAY</span>
               <p>Not just a trip. <em>Your kind of journey.</em></p>
             </div>
             <div className="journey-detail" aria-hidden="true">
-              <span>COLLECT MOMENTS</span><span className="journey-detail-line" /><span>NOT JUST MILES ↗</span>
+              <span>COLLECT MOMENTS</span><span className="journey-detail-line" /><span>NOT JUST MILES <Arrow diagonal /></span>
             </div>
           </div>
         </div>
@@ -146,7 +143,7 @@ function App() {
           <SectionSparkles />
           <div className="section-heading">
             <div>
-              <p className="eyebrow"><span>✳</span> YOUR NEXT CHAPTER</p>
+              <p className="eyebrow"><span><Star /></span> YOUR NEXT CHAPTER</p>
               <h2>Pick a place.<br /><em>Follow the feeling.</em></h2>
             </div>
             <div className="section-aside">
@@ -173,7 +170,7 @@ function App() {
           <SectionSparkles />
           <div className="section-wrap how-inner">
             <div>
-              <p className="eyebrow"><span>✳</span> THE TRAVEL-DIY WAY</p>
+              <p className="eyebrow"><span><Star /></span> THE TRAVEL-DIY WAY</p>
               <h2>A little less logistics.<br /><em>A lot more living.</em></h2>
               <p className="how-intro">The best trips leave room for the unexpected. Start with the places, dates, and pace that feel right to you.</p>
             </div>
@@ -186,13 +183,13 @@ function App() {
         </section>
         <section className="closing section-wrap">
           <SectionSparkles />
-          <span className="closing-star" aria-hidden="true">✳</span>
+          <span className="closing-star" aria-hidden="true"><Star /></span>
           <p className="eyebrow">YOUR STORY IS OUT THERE</p>
           <h2>Good trips start with <em>curiosity.</em></h2>
           <a className="button button-dark" href="#destinations">Explore destinations <Arrow /></a>
         </section>
       </main>
-      <footer><SectionSparkles /><div className="section-wrap footer-inner"><a className="logo" href="/#top" aria-label="Travel DIY home"><span className="logo-mark" aria-hidden="true">✳</span>travel<span className="logo-dot">.</span>diy</a><p>Made for the places you’ll remember.</p><span>GO YOUR OWN WAY ✳</span></div></footer>
+      <footer><SectionSparkles /><div className="section-wrap footer-inner"><a className="logo" href="/#top" aria-label="Travel DIY home"><span className="logo-mark" aria-hidden="true"><Star /></span>travel<span className="logo-dot">.</span>diy</a><p>Made for the places you’ll remember.</p><span>GO YOUR OWN WAY <Star /></span></div></footer>
     </>
   )
 }

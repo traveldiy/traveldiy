@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Star } from './Icons'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './Itinerary.css'
@@ -125,7 +126,7 @@ export default function Itinerary({ destination, draft, startTime, driving, aiEx
   return (
     <div className="itinerary" id="itinerary-draft" aria-live="polite">
       <div className="planner-section-heading">
-        <p className="eyebrow"><span>✳</span> YOUR ITINERARY</p>
+        <p className="eyebrow"><span><Star /></span> YOUR ITINERARY</p>
         <h2>Your trip to <em>{destination.name}.</em></h2>
         {aiExtra?.summary && <p>{aiExtra.summary}</p>}
       </div>

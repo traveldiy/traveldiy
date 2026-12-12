@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Star } from './Icons'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { apiPost } from './api'
@@ -103,7 +104,7 @@ export default function StayChoice({ destination, user, value, onChange }) {
   return (
     <section className="stay-choice" id="stay-choice" aria-labelledby="stay-choice-heading">
       <div className="stay-choice-copy">
-        <p className="eyebrow"><span>✳</span> STEP 1 · YOUR STAY</p>
+        <p className="eyebrow"><span><Star /></span> STEP 1 · YOUR STAY</p>
         <h2 id="stay-choice-heading">Do you already have <em>a stay?</em></h2>
         <p>Tell us first so every day starts and ends where you sleep. No stay yet? Pick a type and we’ll suggest places once your itinerary is ready.</p>
       </div>

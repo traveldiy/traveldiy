@@ -139,7 +139,7 @@
   .destination-hero .destination-back { margin-bottom: 52px; }
   .destination-hero h1 { font-size: clamp(50px, 11vw, 74px); }
   .destination-hero-caption { right: 25px; bottom: 24px; font-size: 8px; }
-  .planner-workspace { grid-template-columns: 1fr; gap: 40px; padding: 70px 25px; }
+  .planner-workspace { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 70px 25px; }
   .dietary-banner { flex-wrap: wrap; gap: 16px; padding: 22px; }
   .dietary-banner-copy { flex-basis: calc(100% - 70px); }
   .dietary-banner > a { margin-left: 68px; }
@@ -183,3 +183,8 @@
 .ai-summary { margin: 0 0 10px; color: #e1ebe2; font-size: 11px; line-height: 1.6; }
 .draft-day .ai-tip { margin-top: 3px; color: #b6efc4; font-style: italic; }
 .ai-tips { margin: 14px 0 0; padding-left: 18px; color: #bdc9c1; font-size: 10px; line-height: 1.7; }
+
+@media (max-width: 800px) {
+  .destination-page { padding-top: 120px; }
+  .places-panel, .itinerary, .stay-choice, .planner-sidebar { scroll-margin-top: 128px; }
+}
