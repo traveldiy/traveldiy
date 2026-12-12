@@ -52,3 +52,9 @@
   .stay-choice-tiers { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stay-choice-tiers label { text-align: center; }
 }
+
+.stay-choice-suggest { display: grid; gap: 12px; width: 100%; }
+.stay-choice-suggest > button { justify-self: start; border: 1px solid #b6efc4; border-radius: 8px; padding: 11px 18px; color: #0e2419; background: #b6efc4; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stay-choice-suggest > button:disabled { opacity: .55; cursor: not-allowed; }
+.stay-choice-suggest .stay-list { grid-template-columns: minmax(0, 1fr); }
+.stay-choice-suggest .stay-card { color: #e6f0e7; }

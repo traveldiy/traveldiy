@@ -288,7 +288,7 @@ export default function DestinationPlanner({ destination }) {
         </section>
 
         <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
-          <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} />
+          <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
           <aside className="dietary-banner">
             <span className="dietary-banner-icon" aria-hidden="true"><Star /></span>
             <div className="dietary-banner-copy">

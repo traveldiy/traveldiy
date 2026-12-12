@@ -19,7 +19,7 @@ function range(low, high, currency) {
   return low === high ? money(low, currency) : `${money(low, currency)} – ${money(high, currency)}`
 }
 
-function StayCard({ hotel, currency, chosen, onChoose }) {
+export function StayCard({ hotel, currency, chosen, onChoose }) {
   return (
     <li className="stay-card">
       <div>

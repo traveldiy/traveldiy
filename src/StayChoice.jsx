@@ -3,6 +3,7 @@ import { Star } from './Icons'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { apiPost } from './api'
+import { StayCard } from './StayPlanner'
 import './StayChoice.css'
 
 export const stayTiers = [
@@ -70,7 +71,7 @@ function ResultsMap({ results, selected, onSelect, nearby }) {
   return <div className="stay-choice-map" ref={node} />
 }
 
-export default function StayChoice({ destination, user, value, onChange }) {
+export default function StayChoice({ destination, user, value, onChange, placeIds = [] }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [selected, setSelected] = useState(0)
@@ -78,6 +79,28 @@ export default function StayChoice({ destination, user, value, onChange }) {
   const [error, setError] = useState('')
 
   const nearby = useMemo(() => (results[selected] ? nearbyPlaces(destination, results[selected]) : []), [destination, results, selected])
+
+  const [suggestions, setSuggestions] = useState(null)
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestError, setSuggestError] = useState('')
+  const tierLabel = value.tier === 'hostel' ? 'hostels' : `${value.tier} stays`
+
+  async function suggest() {
+    setSuggesting(true)
+    setSuggestError('')
+    try {
+      setSuggestions(await apiPost('/api/stays/recommend', { destinationId: destination.id, placeIds, tier: value.tier }))
+    } catch (suggestFailure) {
+      setSuggestError(suggestFailure.message)
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  function chooseSuggestion(hotel) {
+    onChange({ ...value, mode: 'have', own: { name: hotel.name, lat: hotel.lat, lng: hotel.lng } })
+    setSuggestions(null)
+  }
 
   async function lookup(event) {
     event.preventDefault()
@@ -155,11 +178,29 @@ export default function StayChoice({ destination, user, value, onChange }) {
             <legend>What kind of stay do you prefer?</legend>
             {stayTiers.map((option) => (
               <label key={option.value} className={value.tier === option.value ? 'is-active' : ''}>
-                <input type="radio" name="stay-pref" value={option.value} checked={value.tier === option.value} onChange={() => onChange({ ...value, tier: option.value })} />
+                <input type="radio" name="stay-pref" value={option.value} checked={value.tier === option.value} onChange={() => { onChange({ ...value, tier: option.value }); setSuggestions(null) }} />
                 {option.label}
               </label>
             ))}
           </fieldset>
+        )}
+        {value.mode === 'need' && (
+          user ? (
+            <div className="stay-choice-suggest">
+              <button type="button" disabled={suggesting || !placeIds.length} onClick={suggest}>
+                {suggesting ? 'Finding stays…' : `Show ${tierLabel}`}
+              </button>
+              {!placeIds.length && <p className="stay-choice-hint">Add a few places to your shortlist below first. We rank stays by how close they are to them.</p>}
+              {suggestError && <p className="stay-choice-error" role="alert">{suggestError}</p>}
+              {suggestions && (suggestions.hotels.length ? (
+                <ul className="stay-list">
+                  {suggestions.hotels.map((hotel) => (
+                    <StayCard key={hotel.id} hotel={hotel} currency={suggestions.currency} chosen={false} onChoose={chooseSuggestion} />
+                  ))}
+                </ul>
+              ) : <p className="stay-choice-hint">We don’t have {value.tier} stays listed for {destination.name} yet.</p>)}
+            </div>
+          ) : <p className="stay-choice-hint">Log in to see stay suggestions.</p>
         )}
       </div>
     </section>
