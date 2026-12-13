@@ -48,3 +48,6 @@
 .stop-marker:not(.stop-marker--stay) .stop-label { display: none; }
 .stop-marker:not(.stop-marker--stay):hover { z-index: 1000 !important; }
 .stop-marker:not(.stop-marker--stay):hover .stop-label { display: block; }
+
+.leg-distance { pointer-events: none; }
+.leg-distance span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 999px; padding: 1px 7px; background: #2f6f4f; color: #fff; border: 1.5px solid #fff; font: 700 10px 'Outfit', sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }

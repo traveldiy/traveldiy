@@ -67,7 +67,17 @@ async function roadGeometry(points, signal) {
   const data = await response.json()
   const line = data.routes?.[0]?.geometry?.coordinates
   if (!line?.length) throw new Error('route')
-  return line.map(([lng, lat]) => [lat, lng])
+  return { line: line.map(([lng, lat]) => [lat, lng]), legs: (data.routes[0].legs || []).map((leg) => leg.distance) }
+}
+
+function straightMeters([lat1, lng1], [lat2, lng2]) {
+  const rad = Math.PI / 180
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2
+  return 12742000 * Math.asin(Math.sqrt(a))
+}
+
+function formatDistance(meters) {
+  return meters < 950 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(meters < 10000 ? 1 : 0)} km`
 }
 
 function DayMap({ places, start, end, driving }) {
@@ -107,12 +117,27 @@ function DayMap({ places, start, end, driving }) {
 
     const style = { color: '#2f6f4f', weight: 3, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }
     const straight = L.polyline(latLngs, { ...style, dashArray: '2 7' }).addTo(map)
+    const distanceLayer = L.layerGroup().addTo(map)
+    const drawDistances = (meters, approximate) => {
+      distanceLayer.clearLayers()
+      meters.forEach((distance, index) => {
+        const from = latLngs[index]
+        const to = latLngs[index + 1]
+        L.marker([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], {
+          icon: L.divIcon({ className: 'leg-distance', html: `<span>${approximate ? '~' : ''}${formatDistance(distance)}</span>`, iconSize: [0, 0] }),
+          interactive: false,
+          keyboard: false,
+        }).addTo(distanceLayer)
+      })
+    }
+    drawDistances(latLngs.slice(1).map((point, index) => straightMeters(latLngs[index], point)), true)
     const controller = new AbortController()
     if (driving && route.length > 1) {
       roadGeometry(route, controller.signal)
-        .then((line) => {
+        .then(({ line, legs }) => {
           straight.remove()
           L.polyline(line, style).addTo(map)
+          if (legs.length === latLngs.length - 1) drawDistances(legs, false)
         })
         .catch(() => {})
     }
