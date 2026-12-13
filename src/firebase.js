@@ -36,7 +36,8 @@ export async function appCheckHeaders() {
   if (!appCheck) return {}
   try {
     return { 'X-Firebase-AppCheck': (await getToken(appCheck)).token }
-  } catch {
+  } catch (error) {
+    console.error('App Check token failed:', error)
     return {}
   }
 }
