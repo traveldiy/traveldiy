@@ -180,8 +180,13 @@ export default function DestinationPlanner({ destination }) {
 
   function changeStayChoice(choice) {
     setStayChoice(choice)
-    const own = choice.mode === 'have' && choice.own ? [ownStay(choice.own)] : []
-    setStaySeed((current) => ({ version: current.version + 1, stays: own, assignments: [] }))
+    const sameOwn = choice.own?.lat === stayChoice.own?.lat && choice.own?.lng === stayChoice.own?.lng && choice.own?.name === stayChoice.own?.name
+    if (sameOwn) return
+    // Swap only the stay chosen at the top; keep stays picked in the bottom planner.
+    const oldKey = stayChoice.own ? ownStay(stayChoice.own).key : null
+    const kept = stayState.stays.filter((stay) => stay.key !== oldKey)
+    const stays = choice.own ? [ownStay(choice.own), ...kept.filter((stay) => stay.key !== ownStay(choice.own).key)] : kept
+    setStaySeed((current) => ({ version: current.version + 1, stays, assignments: [] }))
   }
 
   function modifyItinerary() {
@@ -240,7 +245,7 @@ export default function DestinationPlanner({ destination }) {
       const ref = await addDoc(collection(db, 'users', user.uid, 'trips'), {
         ...(plan && { plan }),
         stayChoice,
-        stayState,
+        stayState: JSON.parse(JSON.stringify(stayState)),
         destinationId: destination.id,
         placeIds: selectedPlaces.map((place) => place.id),
         startDate,
@@ -282,7 +287,11 @@ export default function DestinationPlanner({ destination }) {
     const savedChoice = sanitizeStayChoice(trip.stayChoice)
     const savedStays = sanitizeStayState(trip.stayState)
     setStayChoice(savedChoice || { mode: 'need', tier: '4-star', own: null })
-    setStaySeed((current) => ({ version: current.version + 1, stays: savedStays?.stays || [], assignments: savedStays?.assignments || [] }))
+    const ownFallback = savedChoice?.mode === 'have' && savedChoice.own ? [ownStay(savedChoice.own)] : []
+    const restoredStays = savedStays?.stays.length ? savedStays.stays : ownFallback
+    const restoredAssignments = savedStays?.stays.length ? savedStays.assignments : []
+    setStayState({ stays: restoredStays, assignments: restoredAssignments })
+    setStaySeed((current) => ({ version: current.version + 1, stays: restoredStays, assignments: restoredAssignments }))
     setDraft(restored ? restored.draft : makeDraft(trip.startDate, trip.days, places))
     setAiExtra(restored ? restored.aiExtra : null)
     setTripError('')
