@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Star, Arrow } from './Icons'
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
@@ -11,6 +11,7 @@ import { defaultWeather, fetchWeather, weatherIcons } from './weather'
 import Itinerary from './Itinerary'
 import StayChoice from './StayChoice'
 import PlaceDetailsModal from './PlaceDetailsModal'
+import GroupPlacesModal from './GroupPlacesModal'
 import StayPlanner from './StayPlanner'
 import { scrollToSection } from './scrollToSection'
 import './Planner.css'
@@ -51,6 +52,12 @@ function PlaceImage({ place }) {
   )
 }
 
+function ExploreImage({ src, alt }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span className="explore-card-placeholder">Photos coming soon</span>
+  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+}
+
 function dateLabel(date, dayOffset) {
   if (!date) return `Day ${dayOffset + 1}`
   const parsedDate = new Date(`${date}T12:00:00`)
@@ -68,6 +75,9 @@ function makeDraft(startDate, dayCount, places) {
 
 export default function DestinationPlanner({ destination }) {
   const { user, loading: authLoading, error: authError } = useAuth()
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [destination.id])
   const [selectedIds, setSelectedIds] = useState([])
   const [group, setGroup] = useState('All')
   const [startDate, setStartDate] = useState('')
@@ -80,6 +90,8 @@ export default function DestinationPlanner({ destination }) {
   const [dietPreference, setDietPreference] = useState('ANY')
   const [draft, setDraft] = useState(null)
   const [detailPlace, setDetailPlace] = useState(null)
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768)
+  const [exploreGroup, setExploreGroup] = useState(null)
   const [weather, setWeather] = useState(defaultWeather)
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
@@ -119,6 +131,21 @@ export default function DestinationPlanner({ destination }) {
     }, 400)
     return () => { clearTimeout(timer); controller.abort() }
   }, [startDate, days, centre])
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const placeGroups = useMemo(() => {
+    const map = new Map()
+    destination.places.forEach((place) => {
+      if (!map.has(place.group)) map.set(place.group, [])
+      map.get(place.group).push(place)
+    })
+    return Array.from(map.entries())
+  }, [destination.places])
 
   const draftDayIds = useMemo(() => (draft ? draft.map((day) => day.places.map((place) => place.id)) : []), [draft])
   const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
@@ -303,9 +330,8 @@ export default function DestinationPlanner({ destination }) {
   return (
     <>
       <SiteHeader isPlanner />
-      <main className="destination-page" id="top">
-        <WeatherBackdrop condition={weather.condition} />
-        <section className="destination-hero" style={{ '--destination-image': `url("${destination.image}")` }}>
+      <main className="destination-page" id="top" style={{ '--destination-image': `url("${destination.image}")` }}>
+        <section className="destination-hero" style={{ '--destination-image': `url("${destination.heroImage || destination.image}")` }}>
           <div className="destination-hero-content">
             <a className="destination-back" href="/#destinations">← All destinations</a>
             <p className="weather-chip">
@@ -324,7 +350,6 @@ export default function DestinationPlanner({ destination }) {
         </section>
 
         <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
-          <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
           <aside className="dietary-banner">
             <span className="dietary-banner-icon" aria-hidden="true"><Star /></span>
             <div className="dietary-banner-copy">
@@ -353,59 +378,90 @@ export default function DestinationPlanner({ destination }) {
                 <h2>Places to <em>make yours.</em></h2>
                 <p>Pick the stops you’d like to include. Visit durations are rough estimates; confirm opening hours and performance schedules before your trip.</p>
               </div>
-              <div className="place-filters" aria-label="Filter places by collection">
-                {groups.map((item) => (
-                  <button
-                    type="button"
-                    className={group === item ? 'place-filter is-active' : 'place-filter'}
-                    aria-pressed={group === item}
-                    key={item}
-                    onClick={() => setGroup(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-              <div className="place-grid">
-                {visiblePlaces.map((place) => {
-                  const isSelected = selectedIds.includes(place.id)
-                  return (
-                    <article className={`place-card${isSelected ? ' is-selected' : ''}`} key={place.id} onClick={(event) => {
-                      if (!event.target.closest('button, a')) setDetailPlace(place)
-                    }}>
-                      <PlaceImage place={place} />
-                      <div className="place-card-content">
-                        <div className="place-title-row">
-                          <h3><button type="button" className="place-detail-link" onClick={() => setDetailPlace(place)}>{place.name}</button></h3>
-                          <span className="place-duration">{place.duration}</span>
-                        </div>
-                        <p>{place.description}</p>
-                        <button
-                          type="button"
-                          className={isSelected ? 'place-add is-added' : 'place-add'}
-                          aria-pressed={isSelected}
-                          onClick={() => togglePlace(place.id)}
-                        >
-                          {isSelected ? 'Added to your trip' : 'Add to my trip'}
-                          <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
-                        </button>
+              {isMobile ? (
+                <div className="explore-cards">
+                  {placeGroups.map(([groupName, groupPlaces]) => (
+                    <button
+                      type="button"
+                      key={groupName}
+                      className="explore-card"
+                      onClick={() => setExploreGroup({ title: `Explore ${groupName}`, places: groupPlaces })}
+                    >
+                      <div className="explore-card-image">
+                        {groupPlaces[0]?.image ? (
+                          <ExploreImage src={groupPlaces[0].image} alt={groupPlaces[0].imageAlt} />
+                        ) : (
+                          <span className="explore-card-placeholder">Photos coming soon</span>
+                        )}
                       </div>
-                    </article>
-                  )
-                })}
-              </div>
+                      <div className="explore-card-content">
+                        <h2>Explore {groupName}</h2>
+                        <p>{groupPlaces.length} place{groupPlaces.length !== 1 ? 's' : ''}</p>
+                        <span className="explore-card-arrow"><Arrow diagonal /></span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="place-filters" aria-label="Filter places by collection">
+                    {groups.map((item) => (
+                      <button
+                        type="button"
+                        className={group === item ? 'place-filter is-active' : 'place-filter'}
+                        aria-pressed={group === item}
+                        key={item}
+                        onClick={() => setGroup(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="place-grid">
+                    {visiblePlaces.map((place) => {
+                      const isSelected = selectedIds.includes(place.id)
+                      return (
+                        <article className={`place-card${isSelected ? ' is-selected' : ''}`} key={place.id} onClick={(event) => {
+                          if (!event.target.closest('button, a')) setDetailPlace(place)
+                        }}>
+                          <PlaceImage place={place} />
+                          <div className="place-card-content">
+                            <div className="place-title-row">
+                              <h3><button type="button" className="place-detail-link" onClick={() => setDetailPlace(place)}>{place.name}</button></h3>
+                              <span className="place-duration">{place.duration}</span>
+                            </div>
+                            <p>{place.description}</p>
+                            <button
+                              type="button"
+                              className={isSelected ? 'place-add is-added' : 'place-add'}
+                              aria-pressed={isSelected}
+                              onClick={() => togglePlace(place.id)}
+                            >
+                              {isSelected ? 'Added to your trip' : 'Add to my trip'}
+                              <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                            </button>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
           )}
 
           <aside className="planner-sidebar" id="trip-planner">
-            <div className="planner-sidebar-heading">
+            <WeatherBackdrop condition={weather.condition} />
+            <div className="planner-sidebar-content">
+              <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
+              <div className="planner-sidebar-heading"><br/>
               <p className="eyebrow"><span><Star /></span> YOUR TRIP, YOUR PACE</p>
               <h2>Shape your <em>plan.</em></h2>
               <p>Choose your dates and travel preferences to arrange your selected places into a simple draft.</p>
-            </div>
+              </div>
 
-            <div className="selected-summary">
+              <div className="selected-summary">
               <div className="selected-summary-heading">
                 <h3>Your shortlist</h3>
                 <span>{selectedPlaces.length} {selectedPlaces.length === 1 ? 'place' : 'places'}</span>
@@ -424,9 +480,9 @@ export default function DestinationPlanner({ destination }) {
               ) : (
                 <p className="empty-shortlist">Add a place from the guide to start your shortlist.</p>
               )}
-            </div>
+              </div>
 
-            <section className="saved-trips" id="saved-trips" aria-labelledby="saved-trips-heading">
+              <section className="saved-trips" id="saved-trips" aria-labelledby="saved-trips-heading">
               <h3 id="saved-trips-heading">Saved trips</h3>
               {authError ? <p>{authError}</p> : authLoading ? <p>Checking your account…</p> : !user ? (
                 <p>Log in using the header to save and open trips across devices.</p>
@@ -442,9 +498,9 @@ export default function DestinationPlanner({ destination }) {
               ) : <p>No saved trips for {destination.name} yet.</p>}
               {tripError && <p className="trip-error" role="alert">{tripError}</p>}
               {tripMessage && <p className="trip-message" role="status">{tripMessage}</p>}
-            </section>
+              </section>
 
-            <form className="trip-form" onSubmit={(event) => { event.preventDefault(); planWithAi() }}>
+              <form className="trip-form" onSubmit={(event) => { event.preventDefault(); planWithAi() }}>
               <label>
                 Trip start date
                 <input type="date" required value={startDate} onChange={(event) => { setStartDate(event.target.value); setDraft(null) }} />
@@ -529,10 +585,10 @@ export default function DestinationPlanner({ destination }) {
                 {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
               </button>
               {aiError && <p className="trip-error ai-error" role="alert">{aiError}</p>}
-            </form>
+              </form>
 
-            {draft && (
-              <section className="draft-plan" aria-live="polite">
+              {draft && (
+                <section className="draft-plan" aria-live="polite">
                 <p className="eyebrow"><span><Star /></span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
                 <h3>{startDate ? `Starting ${startDate}` : 'Your itinerary'}</h3>
                 <p className="draft-meta">
@@ -543,8 +599,9 @@ export default function DestinationPlanner({ destination }) {
                   {saving ? 'Saving…' : justSaved ? '✓ Trip saved' : user ? 'Save trip to my account' : 'Log in to save this trip'}
                 </button>
                 <button className="back-to-places" type="button" onClick={modifyItinerary}>Modify itinerary</button>
-              </section>
-            )}
+                </section>
+              )}
+            </div>
           </aside>
         </section>
 
@@ -577,6 +634,7 @@ export default function DestinationPlanner({ destination }) {
         </section>
       </main>
       {detailPlace && <PlaceDetailsModal key={`${destination.id}:${detailPlace.id}`} destinationId={destination.id} place={detailPlace} onClose={() => setDetailPlace(null)} />}
+      {exploreGroup && <GroupPlacesModal title={exploreGroup.title} places={exploreGroup.places} onClose={() => setExploreGroup(null)} onSelectPlace={setDetailPlace} selectedIds={selectedIds} onTogglePlace={togglePlace} />}
       {(tripMessage || tripError) && (
         <div className={`trip-toast${tripError ? ' trip-toast--error' : ''}`} role={tripError ? 'alert' : 'status'}>
           <span aria-hidden="true">{tripError ? '!' : '✓'}</span>

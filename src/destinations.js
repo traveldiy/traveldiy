@@ -9,6 +9,7 @@ export const destinations = [
     overview: 'A layered coastal city where old port streets, contemporary art, and the rhythms of the backwaters meet.',
     image: 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=1600&q=85',
     imageAlt: 'A houseboat on Kerala’s backwaters',
+    heroImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Fort_Kochi_Beach_Sunset_1.jpg/960px-Fort_Kochi_Beach_Sunset_1.jpg',
     label: 'Culture & coast',
     places: [
       {
@@ -163,6 +164,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'Take a relaxed café break among Fort Kochi’s art and heritage walks.',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
       },
       {
         id: 'loafers-corner',
@@ -173,8 +176,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'Add a café stop to your walk through the Fort Kochi lanes.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Loafers_Corner_Cafe%2C_Princess_Street%2C_Fort_Nagar%2C_Fort_Kochi%2C_Kochi%2C_Kerala_%2C_India.jpg/960px-Loafers_Corner_Cafe%2C_Princess_Street%2C_Fort_Nagar%2C_Fort_Kochi%2C_Kochi%2C_Kerala_%2C_India.jpg',
-        imageAlt: 'Loafer’s Corner Cafe on Princess Street',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
         imageCredit: { author: 'Galib Tufan', source: 'https://commons.wikimedia.org/wiki/File:Loafers_Corner_Cafe,_Princess_Street,_Fort_Nagar,_Fort_Kochi,_Kochi,_Kerala_,_India.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
       {
@@ -186,8 +189,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'Pair a café break with time to enjoy the art and historic setting.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/%27David_Hall%27.JPG/960px-%27David_Hall%27.JPG',
-        imageAlt: 'The historic David Hall building in Fort Kochi',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
         imageCredit: { author: 'Rudolph.A.furtado', source: 'https://commons.wikimedia.org/wiki/File:%27David_Hall%27.JPG', license: 'CC0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' },
       },
       {
@@ -199,6 +202,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'Keep this as a flexible coffee or light-meal stop in your Fort Kochi day.',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
       },
       {
         id: 'french-toast',
@@ -210,6 +215,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'Save a meal or coffee break for this café on your Kochi shortlist.',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
       },
       {
         id: 'pandhal-cafe',
@@ -220,6 +227,8 @@ export const destinations = [
         category: 'Café',
         duration: '1–2 hours',
         description: 'A café option to keep handy while arranging your Kochi stops.',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/place-details%2Fcafes.jpg?alt=media&token=4034fa92-e421-444c-a0b5-11c00555badd',
+        imageAlt: 'Café interior with coffee cups and croissants by the window',
       },
       {
         id: 'hotel-seagull',
@@ -230,6 +239,8 @@ export const destinations = [
         category: 'Restaurant',
         duration: '1–2 hours',
         description: 'Keep this as a must-try meal stop; confirm current timings before visiting.',
+        image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=85',
+        imageAlt: 'A restaurant interior with dining tables and warm lighting',
       },
     ],
   },

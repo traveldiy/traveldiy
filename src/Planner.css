@@ -1,4 +1,4 @@
-.destination-page { position: relative; min-height: 100vh; padding-top: 88px; background: #10191c; color: #f3f5ef; }
+.destination-page#top { position: relative; min-height: 100vh; padding-top: 88px; background-color: #10191c; background-image: linear-gradient(180deg, #10191ce0 0%, #10191c8c 42%, #10191cd9 100%), var(--destination-image); background-position: center, center; background-size: cover, cover; background-repeat: no-repeat; background-attachment: scroll, fixed; color: #f3f5ef; }
 .destination-page > :not(.weather-backdrop) { position: relative; z-index: 1; }
 .destination-hero { position: relative; isolation: isolate; display: flex; min-height: min(660px, 72vw); align-items: center; overflow: hidden; padding: 85px 9%; background: #182b25; }
 .destination-hero::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, #07120fe8 0%, #091512bf 42%, #0915123d 100%), var(--destination-image) center 48% / cover; }
@@ -55,7 +55,10 @@
 .place-add { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 39px; border: 1px solid #647a69; border-radius: 8px; padding: 0 12px; color: #eaf3eb; background: transparent; font-size: 10px; font-weight: 700; cursor: pointer; transition: background .2s, color .2s; }
 .place-add:hover, .place-add.is-added { border-color: #b6efc4; color: #0e2419; background: #b6efc4; }
 .place-add span { font-size: 17px; }
-.planner-sidebar { position: sticky; top: 108px; max-height: calc(100vh - 128px); overflow: auto; border: 1px solid #405147; border-radius: 18px; padding: 25px; background: linear-gradient(145deg, #1d2b24, #15201b); scrollbar-color: #627568 #17231e; scroll-margin-top: 105px; }
+.planner-sidebar { position: sticky; isolation: isolate; top: 108px; max-height: calc(100vh - 128px); overflow: hidden; border: 1px solid #405147; border-radius: 18px; padding: 0; background: linear-gradient(145deg, #1d2b24, #15201b); scroll-margin-top: 105px; }
+.planner-sidebar > :not(.weather-backdrop) { position: relative; z-index: 1; }
+.planner-sidebar .weather-backdrop { position: absolute; z-index: 0; inset: 0; border-radius: inherit; opacity: .45; }
+.planner-sidebar-content { position: relative; z-index: 1; max-height: calc(100vh - 130px); overflow-y: auto; padding: 25px; scrollbar-color: #627568 #17231e; }
 .planner-sidebar-heading h2 { font-size: clamp(32px, 3vw, 43px); }
 .planner-sidebar-heading h2 em { color: #a6e2ae; }
 .planner-sidebar-heading > p:last-child { font-size: 12px; }
@@ -133,6 +136,11 @@
   .place-grid { grid-template-columns: 1fr; }
   .place-image { height: 190px; }
 }
+@media (max-width: 1100px) {
+  .planner-workspace { grid-template-columns: minmax(0, 1fr); }
+  .planner-sidebar { position: relative; top: auto; max-height: none; }
+  .planner-sidebar-content { max-height: none; overflow: visible; }
+}
 @media (max-width: 760px) {
   .destination-page { padding-top: 72px; }
   .destination-hero { min-height: 590px; padding: 56px 25px; }
@@ -146,7 +154,7 @@
   .dietary-banner > a { margin-left: 68px; }
   .place-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .place-image { height: 165px; }
-  .planner-sidebar { position: static; max-height: none; overflow: visible; }
+  .planner-sidebar { position: relative; max-height: none; }
   .planner-integration-note { grid-template-columns: 1fr; padding: 75px 25px; }
   .planner-integration-note .destination-back { margin-top: 10px; }
 }
@@ -159,7 +167,7 @@
   .planner-workspace { padding: 58px 18px; }
   .place-grid { grid-template-columns: 1fr; }
   .place-image { height: 200px; }
-  .planner-sidebar { padding: 20px; }
+  .planner-sidebar-content { padding: 20px; }
   .form-grid { grid-template-columns: 1fr 1fr; }
   .planner-integration-note { padding: 62px 18px; }
   .planner-integration-note h2 { font-size: 39px; }
@@ -191,4 +199,4 @@
 }
 
 /* Frosted panel keeps text readable on every weather wallpaper. */
-.places-panel, .itinerary { box-sizing: border-box; border: 1px solid #ffffff1f; border-radius: 22px; padding: clamp(18px, 3vw, 34px); background: #0c1613d9; box-shadow: 0 18px 50px #0000004d; backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+.places-panel, .itinerary { box-sizing: border-box; border: 1px solid #ffffff1f; border-radius: 22px; padding: clamp(18px, 3vw, 34px); background: #0c1613b8; box-shadow: 0 18px 50px #0000004d; backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
