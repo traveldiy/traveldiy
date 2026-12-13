@@ -30,6 +30,8 @@ Before using saved trips:
 Google sign-in uses a pop-up; allow pop-ups when prompted. Authentication and Firestore operations show errors if providers, domains, connectivity, or permissions are not configured. Configuring the web app alone does not publish security rules or enable Firebase services. The repository currently tracks previously committed dependency and build files; `.gitignore` does not untrack those files.
 Firebase Authentication and Firestore have quotas and can incur charges depending on usage and billing configuration.
 
+Place detail popups read public documents at `destinations/{destinationId}/placeDetails/{placeId}` in Firestore. Optional images use Firebase Storage paths under `place-details/`; video fields contain YouTube video IDs. Create or edit these documents and upload images using trusted administrator credentials, not client-side writes. Review and merge the read-only rules in `firestore.rules` and `storage.rules` with the project's existing rules before publishing them. Configure Firebase Storage and its bucket in each deployment; reads and storage may incur charges.
+
 The hero uses the locally stored `public/hero-journey.m4v` and a still poster from the same footage. It starts muted and remains paused when reduced motion is requested.
 
 ## Direction for the planner

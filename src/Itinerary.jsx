@@ -122,7 +122,7 @@ function DayMap({ places, start, end, driving }) {
   return <div className="day-map" ref={container} role="img" aria-label="Map of the day’s route in order" />
 }
 
-export default function Itinerary({ destination, draft, startTime, driving, aiExtra, nightStays = [], dietLabel, onEditPlaces }) {
+export default function Itinerary({ destination, draft, startTime, driving, aiExtra, nightStays = [], dietLabel, onEditPlaces, onOpenPlace }) {
   return (
     <div className="itinerary" id="itinerary-draft" aria-live="polite">
       <div className="planner-section-heading">
@@ -157,9 +157,11 @@ export default function Itinerary({ destination, draft, startTime, driving, aiEx
                 {day.places.map((place, placeIndex) => (
                   <li key={place.id}>
                     <span className="stop-number" aria-hidden="true">{placeIndex + 1}</span>
-                    <div className="stop-body">
+                    <div className="stop-body" onClick={(event) => {
+                      if (!event.target.closest('button, a')) onOpenPlace(place)
+                    }}>
                       <div className="stop-heading">
-                        <h3>{place.name}</h3>
+                        <h3><button type="button" className="place-detail-link" onClick={() => onOpenPlace(place)}>{place.name}</button></h3>
                         <span className="draft-time">{day.stopInfo?.[place.id]?.startTime || (placeIndex === 0 ? startTime : 'Next stop')} · {place.duration}</span>
                       </div>
                       <PhotoCarousel destinationId={destination.id} place={place} />

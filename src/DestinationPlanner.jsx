@@ -10,6 +10,7 @@ import WeatherBackdrop from './WeatherBackdrop'
 import { defaultWeather, fetchWeather, weatherIcons } from './weather'
 import Itinerary from './Itinerary'
 import StayChoice from './StayChoice'
+import PlaceDetailsModal from './PlaceDetailsModal'
 import StayPlanner from './StayPlanner'
 import { scrollToSection } from './scrollToSection'
 import './Planner.css'
@@ -78,6 +79,7 @@ export default function DestinationPlanner({ destination }) {
   const [transport, setTransport] = useState('DRIVE')
   const [dietPreference, setDietPreference] = useState('ANY')
   const [draft, setDraft] = useState(null)
+  const [detailPlace, setDetailPlace] = useState(null)
   const [weather, setWeather] = useState(defaultWeather)
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
@@ -303,6 +305,7 @@ export default function DestinationPlanner({ destination }) {
             <p className="eyebrow"><span><Star /></span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
             <h1>Find your way<br />around <em>{destination.name}.</em></h1>
             <p className="destination-overview">{destination.overview}</p>
+            {destination.id === 'kochi' && <p><button type="button" className="place-detail-link" onClick={() => setDetailPlace({ id: 'fort-kochi', name: 'Fort Kochi' })}>About Fort Kochi</button></p>}
             <a className="button planner-primary" href="#places" onClick={(event) => scrollToSection(event, 'places')}>Explore the guide <span aria-hidden="true">↓</span></a>
           </div>
           <div className="destination-hero-caption">
@@ -332,6 +335,7 @@ export default function DestinationPlanner({ destination }) {
               nightStays={nightStaysFor(stayState, draft.length)}
               dietLabel={dietOptions.find((option) => option.value === dietPreference).label}
               onEditPlaces={modifyItinerary}
+              onOpenPlace={setDetailPlace}
             />
           ) : (
             <div className="places-panel" id="places">
@@ -357,11 +361,13 @@ export default function DestinationPlanner({ destination }) {
                 {visiblePlaces.map((place) => {
                   const isSelected = selectedIds.includes(place.id)
                   return (
-                    <article className={`place-card${isSelected ? ' is-selected' : ''}`} key={place.id}>
+                    <article className={`place-card${isSelected ? ' is-selected' : ''}`} key={place.id} onClick={(event) => {
+                      if (!event.target.closest('button, a')) setDetailPlace(place)
+                    }}>
                       <PlaceImage place={place} />
                       <div className="place-card-content">
                         <div className="place-title-row">
-                          <h3>{place.name}</h3>
+                          <h3><button type="button" className="place-detail-link" onClick={() => setDetailPlace(place)}>{place.name}</button></h3>
                           <span className="place-duration">{place.duration}</span>
                         </div>
                         <p>{place.description}</p>
@@ -561,6 +567,7 @@ export default function DestinationPlanner({ destination }) {
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
         </section>
       </main>
+      {detailPlace && <PlaceDetailsModal key={`${destination.id}:${detailPlace.id}`} destinationId={destination.id} place={detailPlace} onClose={() => setDetailPlace(null)} />}
       {(tripMessage || tripError) && (
         <div className={`trip-toast${tripError ? ' trip-toast--error' : ''}`} role={tripError ? 'alert' : 'status'}>
           <span aria-hidden="true">{tripError ? '!' : '✓'}</span>

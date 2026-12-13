@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
+import { getStorage } from 'firebase/storage'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,3 +21,4 @@ export const firebaseError = missingConfig.length
 const app = firebaseError ? null : initializeApp(config)
 export const auth = app ? getAuth(app) : null
 export const db = app ? getFirestore(app) : null
+export const storage = app ? getStorage(app) : null
