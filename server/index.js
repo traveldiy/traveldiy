@@ -17,6 +17,8 @@ const LOOKUPS_PER_MINUTE = 30
 const lookups = new Map()
 
 const jwks = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'))
+const appCheckJwks = createRemoteJWKSet(new URL('https://firebaseappcheck.googleapis.com/v1/jwks'))
+const APP_CHECK_PROJECT_NUMBER = process.env.VITE_FIREBASE_MESSAGING_SENDER_ID
 const usage = new Map()
 let globalDay = { date: '', count: 0 }
 
@@ -49,19 +51,39 @@ function checkLookupLimit(uid) {
   lookups.set(uid, recent)
 }
 
+async function verifyAppCheck(request) {
+  if (process.env.APPCHECK_ENFORCE !== 'true') return
+  const token = request.headers['x-firebase-appcheck']
+  if (!token) throw new HttpError(401, 'Security check failed. Please reload the page and try again.')
+  try {
+    await jwtVerify(token, appCheckJwks, {
+      issuer: `https://firebaseappcheck.googleapis.com/${APP_CHECK_PROJECT_NUMBER}`,
+      audience: `projects/${APP_CHECK_PROJECT_NUMBER}`,
+    })
+  } catch {
+    throw new HttpError(401, 'Security check failed. Please reload the page and try again.')
+  }
+}
+
 async function authenticate(request) {
+  await verifyAppCheck(request)
   const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1]
   if (!token) throw new HttpError(401, 'Log in to use the AI planner.')
+  let verifiedUid
+  let verified
   try {
     const { payload } = await jwtVerify(token, jwks, {
       issuer: `https://securetoken.google.com/${PROJECT_ID}`,
       audience: PROJECT_ID,
     })
     if (!payload.sub) throw new Error('missing subject')
-    return payload.sub
+    verifiedUid = payload.sub
+    verified = payload.email_verified === true
   } catch {
     throw new HttpError(401, 'Your session has expired. Please log in again.')
   }
+  if (!verified) throw new HttpError(403, 'Verify your email address to use the planner.')
+  return verifiedUid
 }
 
 async function readJson(request) {
@@ -181,7 +203,7 @@ export async function handler(request, response) {
     const { pathname } = new URL(request.url, 'http://localhost')
     if (request.method === 'OPTIONS') {
       const headers = {
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck',
         'Access-Control-Allow-Methods': 'GET, POST',
       }
       if (ALLOWED_ORIGINS.includes(request.headers.origin)) headers['Access-Control-Allow-Origin'] = request.headers.origin

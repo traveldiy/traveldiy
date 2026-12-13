@@ -30,3 +30,9 @@
   .account-trigger { padding: 9px 10px; font-size: 10px; }
   .site-header .nav-cta { display: none; }
 }
+
+.password-rules { list-style: none; margin: -4px 0 4px; padding: 0; display: grid; gap: 3px; font-size: 11px; color: #bdc9c1; }
+.password-rules li::before { content: '○ '; }
+.password-rules li.is-met { color: #b6efc4; }
+.password-rules li.is-met::before { content: '✓ '; }
+.password-rules li.is-unmet { color: #ffbdb2; }

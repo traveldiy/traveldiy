@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app'
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
@@ -18,7 +19,24 @@ export const firebaseError = missingConfig.length
   ? `Firebase is not configured. Missing: ${missingConfig.join(', ')}.`
   : ''
 
+let appCheck = null
 const app = firebaseError ? null : initializeApp(config)
 export const auth = app ? getAuth(app) : null
 export const db = app ? getFirestore(app) : null
 export const storage = app ? getStorage(app) : null
+
+// reCAPTCHA Enterprise (invisible) via App Check; off until a site key is configured.
+const recaptchaKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
+if (app && recaptchaKey) {
+  if (import.meta.env.DEV) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true
+  appCheck = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(recaptchaKey), isTokenAutoRefreshEnabled: true })
+}
+
+export async function appCheckHeaders() {
+  if (!appCheck) return {}
+  try {
+    return { 'X-Firebase-AppCheck': (await getToken(appCheck)).token }
+  } catch {
+    return {}
+  }
+}

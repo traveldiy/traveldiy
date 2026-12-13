@@ -3,6 +3,7 @@ import { Star } from './Icons'
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -10,6 +11,7 @@ import {
 } from 'firebase/auth'
 import { useAuth } from './AuthContext'
 import { auth } from './firebase'
+import { failedPasswordRules, passwordRules } from './passwordRules'
 import './Account.css'
 
 function authErrorMessage(error) {
@@ -34,6 +36,8 @@ function authErrorMessage(error) {
       return 'This password does not meet the project’s password requirements.'
     case 'auth/invalid-email':
       return 'Enter a valid email address.'
+    case 'app/not-verified':
+      return 'Your email is not verified yet. Open the link in the email we sent, then try again.'
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait and try again.'
     case 'auth/network-request-failed':
@@ -44,7 +48,7 @@ function authErrorMessage(error) {
 }
 
 export default function Account() {
-  const { user, loading, error: stateError } = useAuth()
+  const { user, pendingUser, refreshVerification, loading, error: stateError } = useAuth()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
@@ -104,15 +108,24 @@ export default function Account() {
 
   function submit(event) {
     event.preventDefault()
-    run(() => mode === 'signup'
-      ? createUserWithEmailAndPassword(auth, email, password)
-      : signInWithEmailAndPassword(auth, email, password))
+    if (mode === 'signup') {
+      if (failedPasswordRules(password, email).length) {
+        setError('Please choose a password that meets every rule below.')
+        return
+      }
+      run(async () => {
+        const credential = await createUserWithEmailAndPassword(auth, email, password)
+        await sendEmailVerification(credential.user)
+      }, 'Account created. We sent a verification link to your email.')
+      return
+    }
+    run(() => signInWithEmailAndPassword(auth, email, password))
   }
 
   return (
     <div className="account">
       <button ref={triggerRef} className="account-trigger" type="button" onClick={() => setOpen(true)} disabled={loading}>
-        {loading ? 'Checking account…' : user ? 'My account' : 'Log in'}
+        {loading ? 'Checking account…' : user ? 'My account' : pendingUser ? 'Verify email' : 'Log in'}
       </button>
       {open && (
         <div className="account-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !busy) close() }}>
@@ -125,6 +138,18 @@ export default function Account() {
                 <p className="account-description">Signed in as {user.email || user.displayName || 'a traveler'}.</p>
                 <button className="account-submit" type="button" disabled={busy} onClick={() => run(() => signOut(auth))}>Log out</button>
               </>
+            ) : pendingUser ? (
+              <>
+                <h2 id="account-title">Verify your <em>email.</em></h2>
+                <p className="account-description">We sent a verification link to {pendingUser.email}. Open it, then come back and confirm below. Check your spam folder too.</p>
+                <button className="account-submit" type="button" disabled={busy} onClick={() => run(async () => {
+                  if (!(await refreshVerification())) throw Object.assign(new Error('not verified'), { code: 'app/not-verified' })
+                })}>I’ve verified my email</button>
+                <div className="account-actions">
+                  <button type="button" disabled={busy} onClick={() => run(() => sendEmailVerification(pendingUser), 'Verification email sent again.')}>Resend email</button>
+                  <button type="button" disabled={busy} onClick={() => run(() => signOut(auth))}>Use a different account</button>
+                </div>
+              </>
             ) : (
               <>
                 <h2 id="account-title">{mode === 'signup' ? 'Join the' : 'Welcome'} <em>{mode === 'signup' ? 'journey.' : 'back.'}</em></h2>
@@ -133,7 +158,13 @@ export default function Account() {
                 <div className="account-divider"><span>or with email</span></div>
                 <form className="account-form" onSubmit={submit}>
                   <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-                  <label>Password<input type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+                  <label>Password<input type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required minLength={mode === 'signup' ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+                  {mode === 'signup' && (
+                    <ul className="password-rules" aria-label="Password requirements">
+                      {passwordRules.map((rule) => <li key={rule.id} className={rule.test(password) ? 'is-met' : undefined}>{rule.label}</li>)}
+                      <li className={failedPasswordRules(password, email).includes('email') ? 'is-unmet' : 'is-met'}>Does not contain your email name</li>
+                    </ul>
+                  )}
                   <button className="account-submit" type="submit" disabled={busy || !auth}>{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}</button>
                 </form>
                 <div className="account-actions">

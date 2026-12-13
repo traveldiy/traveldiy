@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Star, Arrow } from './Icons'
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
-import { auth, db } from './firebase'
+import { appCheckHeaders, auth, db } from './firebase'
 import { isValidSavedTrip } from './tripValidation'
 import { nightStaysFor, ownStay, restorePlan, sanitizeStayChoice, sanitizeStayState, serializePlan } from './savedPlan'
 import SiteHeader from './SiteHeader'
@@ -203,7 +203,7 @@ export default function DestinationPlanner({ destination }) {
       const token = await auth.currentUser.getIdToken()
       const response = await fetch('/api/plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(await appCheckHeaders()) },
         body: JSON.stringify({
           destinationId: destination.id,
           placeIds: selectedPlaces.map((place) => place.id),
