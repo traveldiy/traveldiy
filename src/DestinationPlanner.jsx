@@ -13,7 +13,6 @@ import Itinerary from './Itinerary'
 import StayChoice from './StayChoice'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import GroupPlacesModal from './GroupPlacesModal'
-import StayPlanner from './StayPlanner'
 import { scrollToSection } from './scrollToSection'
 import { normalizeWorkingItinerary, readPlannerReturn, readWorkingItinerary, scheduleFromDraft, writeWorkingItinerary } from './itineraryStorage'
 import './Planner.css'
@@ -94,7 +93,6 @@ export default function DestinationPlanner({ destination }) {
   const [weather, setWeather] = useState(defaultWeather)
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
-  const [staySeed, setStaySeed] = useState({ version: 0, stays: [], assignments: [] })
   const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
   const [tripsLoading, setTripsLoading] = useState(false)
   const [tripError, setTripError] = useState('')
@@ -147,7 +145,6 @@ export default function DestinationPlanner({ destination }) {
     return Array.from(map.entries())
   }, [destination.places])
 
-  const draftDayIds = useMemo(() => (draft ? draft.map((day) => day.places.map((place) => place.id)) : []), [draft])
   const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
 
   useEffect(() => {
@@ -226,7 +223,6 @@ export default function DestinationPlanner({ destination }) {
     setDietPreference(restored.dietPreference)
     setStayChoice(restored.stayChoice)
     setStayState(restored.stayState)
-    setStaySeed((current) => ({ version: current.version + 1, stays: restored.stayState.stays, assignments: restored.stayState.assignments }))
     setDraft(restoredDraft)
     setAiExtra(restored.aiExtra)
     setOpenedTripId(restored.savedTripId)
@@ -245,13 +241,9 @@ export default function DestinationPlanner({ destination }) {
 
   function changeStayChoice(choice) {
     setStayChoice(choice)
-    const sameOwn = choice.own?.lat === stayChoice.own?.lat && choice.own?.lng === stayChoice.own?.lng && choice.own?.name === stayChoice.own?.name
-    if (sameOwn) return
-    // Swap only the stay chosen at the top; keep stays picked in the bottom planner.
-    const oldKey = stayChoice.own ? ownStay(stayChoice.own).key : null
-    const kept = stayState.stays.filter((stay) => stay.key !== oldKey)
-    const stays = choice.own ? [ownStay(choice.own), ...kept.filter((stay) => stay.key !== ownStay(choice.own).key)] : kept
-    setStaySeed((current) => ({ version: current.version + 1, stays, assignments: [] }))
+    setStayState(choice.mode === 'have' && choice.own
+      ? { stays: [ownStay(choice.own)], assignments: [] }
+      : { stays: [], assignments: [] })
   }
 
   function modifyItinerary() {
@@ -349,9 +341,7 @@ export default function DestinationPlanner({ destination }) {
     setStayChoice(savedChoice || { mode: 'need', tier: '4-star', own: null })
     const ownFallback = savedChoice?.mode === 'have' && savedChoice.own ? [ownStay(savedChoice.own)] : []
     const restoredStays = savedStays?.stays.length ? savedStays.stays : ownFallback
-    const restoredAssignments = savedStays?.stays.length ? savedStays.assignments : []
-    setStayState({ stays: restoredStays, assignments: restoredAssignments })
-    setStaySeed((current) => ({ version: current.version + 1, stays: restoredStays, assignments: restoredAssignments }))
+    setStayState({ stays: restoredStays, assignments: savedStays?.stays.length ? savedStays.assignments : [] })
     setDraft(restored ? restored.draft : makeDraft(trip.startDate, trip.days, places))
     setAiExtra(restored ? restored.aiExtra : null)
     setTripError('')
@@ -664,9 +654,6 @@ export default function DestinationPlanner({ destination }) {
                 Travelers
               <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />
               </label>
-              <p className="form-note">
-                Stay and fuel estimates use the local currency ({destination.localCurrency}).
-              </p>
               <fieldset className="transport-options">
                 <legend>Getting around</legend>
                 <label>
@@ -724,23 +711,6 @@ export default function DestinationPlanner({ destination }) {
             </div>
           </aside>
         </section>
-
-        {draft && (
-          <StayPlanner
-            destination={destination}
-            days={draftDayIds}
-            startTime={startTime}
-            travelers={travelers}
-            currency={destination.localCurrency}
-            transport={transport}
-            user={user}
-            key={staySeed.version}
-            initialTier={stayChoice.tier}
-            initialStays={staySeed.stays}
-            initialAssignments={staySeed.assignments}
-            onStaysChange={setStayState}
-          />
-        )}
 
         <section className="working-itinerary-cta" aria-labelledby="working-itinerary-heading">
           <div>

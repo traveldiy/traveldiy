@@ -37,6 +37,7 @@ test('planner prompt includes venue context and schedules explicit scenic and pe
   assert.match(prompt, /visit context: Stroll the seafront/)
   assert.match(prompt, /schedule those visits at the stated time/)
   assert.match(prompt, /beaches and scenic viewpoints can suit early morning or late afternoon\/evening/)
+  assert.doesNotMatch(prompt, /budget/i)
   assert.doesNotMatch(prompt, /id: chinese-fishing-nets/)
 })
 
