@@ -3,6 +3,8 @@ import { Star, Arrow } from './Icons'
 import DestinationPlanner from './DestinationPlanner'
 import { destinations } from './destinations'
 import SiteHeader from './SiteHeader'
+import SiteFooter from './SiteFooter'
+import WorkingItinerary from './WorkingItinerary.jsx'
 import './App.css'
 
 function SectionSparkles() {
@@ -77,7 +79,12 @@ function App() {
   }, [])
 
   const destination = destinations.find((place) => hash === `#/plan/${place.id}`)
+  const workingDestinationId = hash.match(/^#\/itinerary\/([^/?#]+)$/)?.[1]
+  const workingDestination = destinations.find((place) => place.id === workingDestinationId)
 
+  if (workingDestination) {
+    return <WorkingItinerary key={workingDestination.id} destination={workingDestination} />
+  }
   if (destination) {
     return <DestinationPlanner key={destination.id} destination={destination} />
   }
@@ -189,7 +196,7 @@ function App() {
           <a className="button button-dark" href="#destinations">Explore destinations <Arrow /></a>
         </section>
       </main>
-      <footer><SectionSparkles /><div className="section-wrap footer-inner"><a className="logo" href="/#top" aria-label="Travel DIY home"><span className="logo-mark" aria-hidden="true"><Star /></span>travel<span className="logo-dot">.</span>diy</a><p>Made for the places you’ll remember.</p><span>GO YOUR OWN WAY <Star /></span></div></footer>
+      <SiteFooter />
     </>
   )
 }

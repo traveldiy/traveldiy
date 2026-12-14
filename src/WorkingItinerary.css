@@ -1,0 +1,72 @@
+.working-itinerary-page { min-height: calc(100vh - 100px); padding: 125px 6% 85px; color: #f3f5ef; background: radial-gradient(ellipse at 85% 0%, #294b39 0%, transparent 42%), #10191c; }
+.working-itinerary-shell { width: min(100%, 940px); margin: 0 auto; }
+.working-back-link { display: inline-flex; margin-bottom: 30px; color: #c9e6ce; font-size: 13px; font-weight: 700; }
+.working-itinerary-heading { margin-bottom: 34px; }
+.working-itinerary-heading .eyebrow { margin-bottom: 12px; color: #b6efc4; }
+.working-itinerary-heading h1, .working-itinerary-empty h1 { margin-bottom: 12px; font-size: clamp(40px, 7vw, 66px); }
+.working-itinerary-heading h1 em { color: #b6efc4; font-style: normal; }
+.working-itinerary-heading > p:not(.eyebrow) { margin: 0 0 12px; color: #c4d2c7; font-size: 14px; line-height: 1.65; }
+.working-trip-summary { max-width: 720px; }
+.working-action-link, .working-directions-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border: 1px solid #b6efc4; border-radius: 9px; padding: 0 16px; color: #102018; background: #b6efc4; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.working-action-link:hover, .working-directions-button:hover { color: #102018; background: #d3f5d9; }
+.working-itinerary-heading .working-directions-note, .working-itinerary-heading .working-progress-note { margin: 14px 0 0; color: #aab9ad; font-size: 12px; }
+.working-itinerary-heading .working-progress-note { margin-top: 5px; }
+.working-restaurants { margin-bottom: 26px; border: 1px solid #53675b; border-radius: 18px; padding: clamp(18px, 3vw, 26px); background: #15211b; box-shadow: 0 15px 40px #0002; }
+.working-restaurants .eyebrow { margin-bottom: 8px; color: #a6e2ae; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; }
+.working-restaurants h2 { margin: 0 0 8px; color: #f1f5f1; font-size: clamp(23px, 4vw, 30px); }
+.working-restaurants-intro > p:not(.eyebrow) { max-width: 720px; margin: 0 0 16px; color: #bdc9c1; font-size: 13px; line-height: 1.65; }
+.working-restaurants-intro > p strong { color: #d7f0db; }
+.working-restaurants-intro .working-action-link { margin-top: 2px; }
+.working-action-link:disabled { cursor: progress; opacity: .7; }
+.working-restaurants-status, .working-restaurants-error { margin: 16px 0 0; color: #c4d2c7; font-size: 13px; line-height: 1.6; }
+.working-restaurants-status a, .working-restaurants-error a { color: #b6efc4; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.working-restaurants-error [role="alert"] { margin: 0 0 8px; color: #ffcabf; }
+.working-restaurant-results { display: grid; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.working-restaurant-results li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 14px; align-items: start; border: 1px solid #405147; border-radius: 12px; padding: 16px; background: #101914; }
+.working-restaurant-rank { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #789880; border-radius: 50%; color: #b6efc4; font-size: 11px; font-weight: 700; }
+.working-restaurant-results h3 { margin: 0 0 5px; color: #f1f5f1; font-size: 17px; }
+.working-restaurant-results li > div > p { margin: 0 0 8px; color: #b9c7bc; font-size: 12px; line-height: 1.55; }
+.working-restaurant-results .working-restaurant-rating { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.working-restaurant-rating strong { color: #f8d980; }
+.working-restaurant-rating span { color: #aab9ad; }
+.working-restaurant-results a { display: inline-flex; margin-top: 3px; color: #b6efc4; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.working-restaurants-attribution { margin: 16px 0 0; color: #aab9ad; font-size: 11px; }
+.working-day { margin-top: 24px; border: 1px solid #405147; border-radius: 18px; padding: clamp(16px, 3vw, 26px); background: #15211b; box-shadow: 0 15px 40px #0002; }
+.working-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.working-day-heading span, .working-stop-meta span:first-child, .working-stay-step > span { color: #a6e2ae; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
+.working-day-heading h2 { margin: 5px 0 0; color: #f1f5f1; font-size: clamp(20px, 3vw, 28px); letter-spacing: -.02em; }
+.working-stay-step { display: grid; gap: 7px; border: 1px solid #72534a; border-radius: 12px; padding: 16px; background: #2a211e; }
+.working-stay-step strong { color: #fff3ec; font-size: 16px; }
+.working-stay-step a { width: fit-content; color: #ffd1c2; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.working-stay-step--empty { border-style: dashed; background: #1c211d; }
+.working-stay-step--empty strong { color: #d7dfd8; }
+.working-stay-step--empty p { margin: 0; color: #aab9ad; font-size: 13px; line-height: 1.55; }
+.working-stop-list { display: grid; gap: 14px; margin: 15px 0; padding: 0; list-style: none; }
+.working-stop { border: 1px solid #405147; border-radius: 14px; padding: clamp(15px, 3vw, 22px); background: #101914; }
+.working-stop.is-complete { border-color: #8bc69a; background: #17271d; }
+.working-stop-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: #b6efc4; font-size: 12px; }
+.working-stop-meta span:last-child { color: #c0cdc3; }
+.working-stop h3 { margin: 12px 0 7px; font-family: 'Outfit', sans-serif; font-size: clamp(20px, 4vw, 26px); }
+.working-place-name { border: 0; padding: 0; color: #f1f5f1; background: transparent; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-decoration-color: #789880; text-underline-offset: 4px; cursor: pointer; }
+.working-stop > p { margin: 0 0 12px; color: #c3cec5; font-size: 14px; line-height: 1.7; }
+.working-stop > .working-place-tip { color: #b6efc4; font-style: italic; }
+.working-stop-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.working-complete-button { min-height: 44px; border: 1px solid #718276; border-radius: 9px; padding: 8px 14px; color: #e6eee7; background: transparent; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.working-complete-button:hover, .working-stop.is-complete .working-complete-button { border-color: #a6e2ae; color: #112016; background: #a6e2ae; }
+.working-empty-day { margin: 0 0 15px; color: #aab9ad; font-size: 13px; }
+.working-action-message, .working-action-error { margin: 18px 0 0; border-radius: 8px; padding: 12px 14px; color: #14251b; background: #b6efc4; font-size: 13px; }
+.working-action-error { color: #4a0d03; background: #ffbdb2; }
+.working-itinerary-empty { max-width: 650px; margin: 40px auto; border: 1px solid #405147; border-radius: 18px; padding: clamp(22px, 5vw, 42px); background: #15211b; }
+.working-itinerary-empty .eyebrow { margin-bottom: 12px; color: #b6efc4; }
+.working-itinerary-empty > p:not(.eyebrow) { margin-bottom: 22px; color: #c3cec5; font-size: 14px; line-height: 1.7; }
+.working-itinerary-empty .working-action-link { text-decoration: none; }
+.working-itinerary-page a:focus-visible, .working-itinerary-page button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+@media (max-width: 640px) {
+  .working-itinerary-page { padding: 105px 18px 60px; }
+  .working-back-link { margin-bottom: 24px; }
+  .working-itinerary-heading { margin-bottom: 26px; }
+  .working-day { margin-top: 18px; }
+  .working-stop-actions { display: grid; }
+  .working-directions-button, .working-complete-button { width: 100%; }
+}

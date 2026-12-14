@@ -12,7 +12,7 @@ function Logo() {
   )
 }
 
-export default function SiteHeader({ isPlanner = false }) {
+export default function SiteHeader({ isPlanner = false, workingItineraryHref, onGetWorkingItinerary }) {
   const { user } = useAuth()
   return (
     <header className={`site-header${isPlanner ? ' site-header--planner' : ''}`}>
@@ -22,6 +22,17 @@ export default function SiteHeader({ isPlanner = false }) {
           {isPlanner && <a href="#stay-choice" onClick={(event) => scrollToSection(event, 'stay-choice')}>Stays</a>}
           <a href={isPlanner ? '#places' : '/#destinations'} onClick={isPlanner ? (event) => scrollToSection(event, 'places') : undefined}>Destinations</a>
           <a href={isPlanner ? '#trip-planner' : '/#how-it-works'} onClick={isPlanner ? (event) => scrollToSection(event, 'trip-planner') : undefined}>How it works</a>
+          {workingItineraryHref && onGetWorkingItinerary && (
+            <a
+              href={workingItineraryHref}
+              onClick={(event) => {
+                event.preventDefault()
+                onGetWorkingItinerary()
+              }}
+            >
+              Get working itinerary
+            </a>
+          )}
           {user && (
             <a
               href={isPlanner ? '#saved-trips' : '/#/plan/kochi'}

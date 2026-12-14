@@ -82,7 +82,9 @@
 
 .weather-forecast { border: 1px solid #405147; border-radius: 12px; padding: 14px; background: #111b16; }
 .weather-forecast-title { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #b6efc4; }
-.weather-forecast-note { margin: 0 0 10px; color: #9fb2a5; font-size: 11px; line-height: 1.5; }
+.weather-forecast-note { margin: 0 0 10px; color: #9fb2a5; font-size: 12px; line-height: 1.5; }
+.weather-forecast-note a { color: #c3d6c9; }
+.google-weather-attribution { color: #fff; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .weather-forecast ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .weather-forecast li { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; }
 .weather-forecast li strong { white-space: nowrap; }

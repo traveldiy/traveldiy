@@ -1,0 +1,129 @@
+import { sanitizeStayChoice, sanitizeStayState } from './savedPlan.js'
+
+const currencies = new Set(['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD'])
+const diets = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
+const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+
+function isIsoDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+export function scheduleFromDraft(draft) {
+  return draft.map((day, index) => ({
+    label: typeof day.label === 'string' && day.label ? day.label : `Day ${index + 1}`,
+    theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
+    stops: day.places.map((place) => ({
+      placeId: place.id,
+      startTime: typeof day.stopInfo?.[place.id]?.startTime === 'string' ? day.stopInfo[place.id].startTime : '',
+      tip: typeof day.stopInfo?.[place.id]?.tip === 'string' ? day.stopInfo[place.id].tip.slice(0, 500) : '',
+    })),
+  }))
+}
+
+export function normalizeWorkingItinerary(value, destination) {
+  if (!value || typeof value !== 'object' || value.version !== 1 || value.destinationId !== destination.id ||
+    !isIsoDate(value.startDate) || !timePattern.test(value.startTime) ||
+    !Array.isArray(value.schedule) || value.schedule.length < 1 || value.schedule.length > 14 ||
+    value.days !== value.schedule.length) return null
+
+  const knownPlaces = new Set(destination.places.map((place) => place.id))
+  const seen = new Set()
+  const schedule = []
+  for (const [index, day] of value.schedule.entries()) {
+    if (!day || !Array.isArray(day.stops)) return null
+    const stops = []
+    for (const stop of day.stops) {
+      if (!stop || typeof stop.placeId !== 'string' || !knownPlaces.has(stop.placeId) || seen.has(stop.placeId)) return null
+      seen.add(stop.placeId)
+      stops.push({
+        placeId: stop.placeId,
+        startTime: typeof stop.startTime === 'string' && timePattern.test(stop.startTime) ? stop.startTime : '',
+        tip: typeof stop.tip === 'string' ? stop.tip.slice(0, 500) : '',
+      })
+    }
+    schedule.push({
+      label: typeof day.label === 'string' && day.label ? day.label.slice(0, 120) : `Day ${index + 1}`,
+      theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
+      stops,
+    })
+  }
+
+  if (!seen.size) return null
+  const placeIds = [...seen]
+  if (Array.isArray(value.placeIds) &&
+    (value.placeIds.length !== placeIds.length || value.placeIds.some((id) => !seen.has(id)))) return null
+
+  const travelers = Number.isInteger(value.travelers) && value.travelers >= 1 && value.travelers <= 30 ? value.travelers : 2
+  const budget = typeof value.budget === 'number' && Number.isFinite(value.budget) && value.budget >= 0 ? value.budget : 0
+  const stayState = sanitizeStayState(value.stayState) || { stays: [], assignments: [] }
+  const stayChoice = sanitizeStayChoice(value.stayChoice) || { mode: 'need', tier: '4-star', own: null }
+  const aiExtra = value.aiExtra && typeof value.aiExtra === 'object'
+    ? {
+      summary: typeof value.aiExtra.summary === 'string' ? value.aiExtra.summary.slice(0, 1000) : '',
+      tips: Array.isArray(value.aiExtra.tips) ? value.aiExtra.tips.filter((tip) => typeof tip === 'string').slice(0, 10) : [],
+    }
+    : null
+
+  return {
+    version: 1,
+    destinationId: destination.id,
+    tripKey: typeof value.tripKey === 'string' ? value.tripKey.slice(0, 300) : `${destination.id}:${value.startDate}:${placeIds.join(',')}`,
+    savedTripId: typeof value.savedTripId === 'string' ? value.savedTripId : null,
+    startDate: value.startDate,
+    startTime: value.startTime,
+    days: schedule.length,
+    travelers,
+    budget,
+    currency: currencies.has(value.currency) ? value.currency : 'USD',
+    transport: value.transport === 'TRANSIT' ? 'TRANSIT' : 'DRIVE',
+    dietPreference: diets.has(value.dietPreference) ? value.dietPreference : 'ANY',
+    placeIds,
+    schedule,
+    stayChoice,
+    stayState,
+    aiExtra,
+    completedPlaceIds: Array.isArray(value.completedPlaceIds)
+      ? [...new Set(value.completedPlaceIds.filter((id) => seen.has(id)))]
+      : [],
+  }
+}
+
+export function workingItineraryStorageKey(destinationId) {
+  return `traveldiy:working-itinerary:${destinationId}`
+}
+
+function plannerReturnStorageKey(destinationId) {
+  return `traveldiy:planner-return:${destinationId}`
+}
+
+export function readWorkingItinerary(destinationId) {
+  const value = window.localStorage.getItem(workingItineraryStorageKey(destinationId))
+  return value ? JSON.parse(value) : null
+}
+
+export function writeWorkingItinerary(destinationId, value) {
+  window.localStorage.setItem(workingItineraryStorageKey(destinationId), JSON.stringify(value))
+}
+
+export function readPlannerReturn(destinationId) {
+  const key = plannerReturnStorageKey(destinationId)
+  const value = window.localStorage.getItem(key)
+  if (value) window.localStorage.removeItem(key)
+  return value ? JSON.parse(value) : null
+}
+
+export function writePlannerReturn(destinationId, value) {
+  window.localStorage.setItem(plannerReturnStorageKey(destinationId), JSON.stringify(value))
+}
+
+export function mapsDirectionsUrl(point, transport = 'DRIVE') {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${point.lat},${point.lng}`,
+    travelmode: transport === 'TRANSIT' ? 'transit' : 'driving',
+  })
+  return `https://www.google.com/maps/dir/?${params}`
+}

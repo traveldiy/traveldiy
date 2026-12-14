@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { destinations } from '../src/destinations.js'
+import { mapsDirectionsUrl, normalizeWorkingItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
+
+const destination = destinations.find((item) => item.id === 'kochi')
+
+function trip(overrides = {}) {
+  return {
+    version: 1,
+    destinationId: destination.id,
+    tripKey: 'saved:test-trip',
+    savedTripId: 'test-trip',
+    startDate: '2026-12-14',
+    startTime: '09:00',
+    days: 1,
+    travelers: 2,
+    budget: 100,
+    currency: 'INR',
+    transport: 'DRIVE',
+    dietPreference: 'ANY',
+    placeIds: ['chinese-fishing-nets'],
+    schedule: [{
+      label: 'Mon, Dec 14',
+      theme: '',
+      stops: [{ placeId: 'chinese-fishing-nets', startTime: '09:00', tip: 'Arrive early.' }],
+    }],
+    stayChoice: { mode: 'need', tier: '4-star', own: null },
+    stayState: { stays: [], assignments: [] },
+    aiExtra: null,
+    completedPlaceIds: [],
+    ...overrides,
+  }
+}
+
+test('serializes a draft in its displayed stop order with times and tips', () => {
+  const schedule = scheduleFromDraft([{
+    label: 'Day one',
+    theme: 'Waterfront',
+    places: [destination.places[0]],
+    stopInfo: { [destination.places[0].id]: { startTime: '09:30', tip: 'Go early.' } },
+  }])
+  assert.deepEqual(schedule[0].stops, [{ placeId: destination.places[0].id, startTime: '09:30', tip: 'Go early.' }])
+})
+
+test('validates working itinerary places and retains only valid completion progress', () => {
+  const normalized = normalizeWorkingItinerary(trip({
+    completedPlaceIds: ['chinese-fishing-nets', 'not-a-place'],
+  }), destination)
+  assert.deepEqual(normalized.completedPlaceIds, ['chinese-fishing-nets'])
+  assert.equal(normalized.schedule[0].stops[0].placeId, 'chinese-fishing-nets')
+})
+
+test('rejects duplicate or unknown itinerary stops', () => {
+  assert.equal(normalizeWorkingItinerary(trip({
+    schedule: [{
+      label: 'Day one',
+      stops: [
+        { placeId: 'chinese-fishing-nets' },
+        { placeId: 'chinese-fishing-nets' },
+      ],
+    }],
+  }), destination), null)
+  assert.equal(normalizeWorkingItinerary(trip({
+    placeIds: ['unknown-place'],
+    schedule: [{ label: 'Day one', stops: [{ placeId: 'unknown-place' }] }],
+  }), destination), null)
+})
+
+test('creates a Google Maps directions link in the trip travel mode', () => {
+  const url = new URL(mapsDirectionsUrl(destination.places[0], 'TRANSIT'))
+  assert.equal(url.origin, 'https://www.google.com')
+  assert.equal(url.searchParams.get('destination'), `${destination.places[0].lat},${destination.places[0].lng}`)
+  assert.equal(url.searchParams.get('travelmode'), 'transit')
+})

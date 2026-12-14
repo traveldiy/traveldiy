@@ -6,6 +6,7 @@ import { appCheckHeaders, auth, db } from './firebase'
 import { isValidSavedTrip } from './tripValidation'
 import { nightStaysFor, ownStay, restorePlan, sanitizeStayChoice, sanitizeStayState, serializePlan } from './savedPlan'
 import SiteHeader from './SiteHeader'
+import SiteFooter from './SiteFooter'
 import WeatherBackdrop from './WeatherBackdrop'
 import { defaultWeather, fetchWeather, weatherIcons } from './weather'
 import Itinerary from './Itinerary'
@@ -14,6 +15,7 @@ import PlaceDetailsModal from './PlaceDetailsModal'
 import GroupPlacesModal from './GroupPlacesModal'
 import StayPlanner from './StayPlanner'
 import { scrollToSection } from './scrollToSection'
+import { normalizeWorkingItinerary, readPlannerReturn, readWorkingItinerary, scheduleFromDraft, writeWorkingItinerary } from './itineraryStorage'
 import './Planner.css'
 
 const currencies = ['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD']
@@ -106,6 +108,7 @@ export default function DestinationPlanner({ destination }) {
   const [openedTripId, setOpenedTripId] = useState(null)
   const [justSaved, setJustSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [workingEditActive, setWorkingEditActive] = useState(false)
 
   const groups = ['All', ...new Set(destination.places.map((place) => place.group))]
   const visiblePlaces = group === 'All'
@@ -125,12 +128,12 @@ export default function DestinationPlanner({ destination }) {
     if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) { setWeather(defaultWeather); return undefined }
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      fetchWeather({ ...centre, startDate, days: dayCount }, controller.signal)
+      fetchWeather({ ...centre, destinationId: destination.id, startDate, days: dayCount }, controller.signal)
         .then(setWeather)
         .catch(() => { if (!controller.signal.aborted) setWeather(defaultWeather) })
     }, 400)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [startDate, days, centre])
+  }, [destination.id, startDate, days, centre])
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth < 768)
@@ -196,6 +199,46 @@ export default function DestinationPlanner({ destination }) {
     setTripsLoading(Boolean(user))
   }, [user, destination.id])
 
+  useEffect(() => {
+    let restored
+    try {
+      restored = normalizeWorkingItinerary(readPlannerReturn(destination.id), destination)
+    } catch (error) {
+      console.error('Could not restore planner state', error)
+      setTripError('Could not restore this trip from this device. Please try opening it again.')
+      return
+    }
+    if (!restored) {
+      setWorkingEditActive(false)
+      return
+    }
+
+    const placeById = new Map(destination.places.map((place) => [place.id, place]))
+    const restoredDraft = restored.schedule.map((day) => ({
+      label: day.label,
+      theme: day.theme,
+      places: day.stops.map((stop) => placeById.get(stop.placeId)),
+      stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, { startTime: stop.startTime, tip: stop.tip }])),
+    }))
+    setSelectedIds(restored.placeIds)
+    setStartDate(restored.startDate)
+    setStartTime(restored.startTime)
+    setDays(String(restored.days))
+    setTravelers(String(restored.travelers))
+    setBudget(restored.budget ? String(restored.budget) : '')
+    setCurrency(restored.currency)
+    setTransport(restored.transport)
+    setDietPreference(restored.dietPreference)
+    setStayChoice(restored.stayChoice)
+    setStayState(restored.stayState)
+    setStaySeed((current) => ({ version: current.version + 1, stays: restored.stayState.stays, assignments: restored.stayState.assignments }))
+    setDraft(restoredDraft)
+    setAiExtra(restored.aiExtra)
+    setOpenedTripId(restored.savedTripId)
+    setWorkingEditActive(true)
+    setTripMessage('Trip loaded for editing. Update your plan, then regenerate the working itinerary.')
+  }, [destination])
+
   function togglePlace(placeId) {
     setSelectedIds((current) => (
       current.includes(placeId)
@@ -254,6 +297,7 @@ export default function DestinationPlanner({ destination }) {
         stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
       })))
       setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
+      setWorkingEditActive(false)
       setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     } catch (error) {
       setAiError(error instanceof TypeError ? 'Could not reach the AI planner. Make sure the API server is running.' : error.message)
@@ -323,13 +367,109 @@ export default function DestinationPlanner({ destination }) {
     setAiExtra(restored ? restored.aiExtra : null)
     setTripError('')
     setOpenedTripId(trip.id)
+    setWorkingEditActive(false)
     setTripMessage(`Opened your trip from ${trip.startDate}. Your itinerary is shown below.`)
     setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
 
+  const mostRecentSavedTrip = savedTrips.find((trip) => isValidSavedTrip(trip, destination, currencies, dietOptions))
+  const canOpenWorkingItinerary = Boolean(draft || (!workingEditActive && mostRecentSavedTrip))
+
+  function openWorkingItinerary(savedTrip = null) {
+    let source
+    if (!savedTrip && draft) {
+      source = {
+        draft,
+        savedTripId: openedTripId,
+        startDate,
+        startTime,
+        travelers: Number(travelers),
+        budget: Number(budget || 0),
+        currency,
+        transport,
+        dietPreference,
+        stayChoice,
+        stayState,
+        aiExtra,
+      }
+    } else if (savedTrip || (!workingEditActive && mostRecentSavedTrip)) {
+      const trip = savedTrip || mostRecentSavedTrip
+      const places = destination.places.filter((place) => trip.placeIds.includes(place.id))
+      const restored = restorePlan(trip.plan, places, (index) => dateLabel(trip.startDate, index))
+      const savedChoice = sanitizeStayChoice(trip.stayChoice)
+      const savedStays = sanitizeStayState(trip.stayState)
+      const ownFallback = savedChoice?.mode === 'have' && savedChoice.own ? [ownStay(savedChoice.own)] : []
+      source = {
+        draft: restored ? restored.draft : makeDraft(trip.startDate, trip.days, places),
+        savedTripId: trip.id,
+        startDate: trip.startDate,
+        startTime: trip.startTime,
+        travelers: trip.travelers,
+        budget: trip.budget,
+        currency: trip.currency,
+        transport: trip.transport,
+        dietPreference: trip.dietPreference,
+        stayChoice: savedChoice,
+        stayState: savedStays?.stays.length ? savedStays : { stays: ownFallback, assignments: [] },
+        aiExtra: restored?.aiExtra || null,
+      }
+    } else {
+      return
+    }
+
+    const schedule = scheduleFromDraft(source.draft)
+    const placeIds = schedule.flatMap((day) => day.stops.map((stop) => stop.placeId))
+    const tripKey = source.savedTripId
+      ? `saved:${source.savedTripId}`
+      : `draft:${destination.id}:${source.startDate}:${schedule.length}:${[...placeIds].sort().join(',')}`
+    let previous
+    try {
+      previous = normalizeWorkingItinerary(readWorkingItinerary(destination.id), destination)
+    } catch (error) {
+      console.error('Could not read working itinerary progress', error)
+      setTripError('Could not read this device’s saved trip progress. Please check browser storage and try again.')
+      return
+    }
+    const itinerary = normalizeWorkingItinerary({
+      version: 1,
+      destinationId: destination.id,
+      tripKey,
+      savedTripId: source.savedTripId,
+      startDate: source.startDate,
+      startTime: source.startTime,
+      days: schedule.length,
+      travelers: source.travelers,
+      budget: source.budget,
+      currency: source.currency,
+      transport: source.transport,
+      dietPreference: source.dietPreference,
+      placeIds,
+      schedule,
+      stayChoice: source.stayChoice,
+      stayState: source.stayState,
+      aiExtra: source.aiExtra,
+      completedPlaceIds: previous?.tripKey === tripKey ? previous.completedPlaceIds : [],
+    }, destination)
+    if (!itinerary) {
+      setTripError('This itinerary is missing valid dates or places and cannot be opened.')
+      return
+    }
+    try {
+      writeWorkingItinerary(destination.id, itinerary)
+      window.location.hash = `#/itinerary/${destination.id}`
+    } catch (error) {
+      console.error('Could not save working itinerary', error)
+      setTripError('Could not save this itinerary on your device. Check available browser storage and try again.')
+    }
+  }
+
   return (
     <>
-      <SiteHeader isPlanner />
+      <SiteHeader
+        isPlanner
+        workingItineraryHref={mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
+        onGetWorkingItinerary={() => openWorkingItinerary(mostRecentSavedTrip)}
+      />
       <main className="destination-page" id="top" style={{ '--destination-image': `url("${destination.image}")` }}>
         <section className="destination-hero" style={{ '--destination-image': `url("${destination.heroImage || destination.image}")` }}>
           <div className="destination-hero-content">
@@ -521,7 +661,11 @@ export default function DestinationPlanner({ destination }) {
                     Expect {weather.label.toLowerCase()} weather, around {weather.low}–{weather.high}°C
                   </p>
                   <p className="weather-forecast-note">
-                    {weather.source === 'forecast' ? 'Forecast for your dates.' : 'Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide.'}
+                    {weather.source === 'google' ? <>Forecast for your dates from <span className="google-weather-attribution" translate="no">Google Maps</span>.</>
+                      : weather.source === 'google-partial' ? <>Forecast data is available for some dates only from <span className="google-weather-attribution" translate="no">Google Maps</span>.</>
+                        : weather.source === 'mixed' ? <><span className="google-weather-attribution" translate="no">Google Maps</span> forecast where available; <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> fills the remaining dates.</>
+                        : weather.source === 'forecast' ? <>Forecast for your dates from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>
+                          : <>Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide. Data from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>}
                   </p>
                   <ul>
                     {weather.daily.map((day) => (
@@ -623,6 +767,22 @@ export default function DestinationPlanner({ destination }) {
           />
         )}
 
+        <section className="working-itinerary-cta" aria-labelledby="working-itinerary-heading">
+          <div>
+            <p className="eyebrow"><span><Star /></span> READY WHEN YOU ARE</p>
+            <h2 id="working-itinerary-heading">Done with planning?</h2>
+            <p>Take your itinerary with you. Open each stop, get directions, and keep track of the places you’ve visited.</p>
+            {!canOpenWorkingItinerary && (
+              <p className="working-itinerary-hint">
+                {tripsLoading ? 'Checking your saved trips…' : 'Create or open an itinerary first to use the on-the-go guide.'}
+              </p>
+            )}
+          </div>
+          <button type="button" className="button planner-primary" disabled={!canOpenWorkingItinerary} onClick={() => openWorkingItinerary()}>
+            Show me the working itinerary <span aria-hidden="true"><Arrow diagonal /></span>
+          </button>
+        </section>
+
         <section className="planner-integration-note">
           <Sparkles />
           <div>
@@ -633,6 +793,7 @@ export default function DestinationPlanner({ destination }) {
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
         </section>
       </main>
+      <SiteFooter />
       {detailPlace && <PlaceDetailsModal key={`${destination.id}:${detailPlace.id}`} destinationId={destination.id} place={detailPlace} onClose={() => setDetailPlace(null)} />}
       {exploreGroup && <GroupPlacesModal title={exploreGroup.title} places={exploreGroup.places} onClose={() => setExploreGroup(null)} onSelectPlace={setDetailPlace} selectedIds={selectedIds} onTogglePlace={togglePlace} />}
       {(tripMessage || tripError) && (

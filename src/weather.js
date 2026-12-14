@@ -17,10 +17,25 @@ export function conditionFromCode(code) {
   return 'rain'
 }
 
-export function summarizeWeather(codes, highs = [], lows = []) {
+export function conditionFromGoogleType(type) {
+  const condition = String(type || '').toUpperCase()
+  if (!condition || condition === 'TYPE_UNSPECIFIED') return null
+  if (condition.includes('THUNDER') || condition.includes('HAIL')) return 'storm'
+  if (condition.includes('SNOW') || condition.includes('SLEET') || condition.includes('ICE')) return 'snow'
+  if (condition.includes('FOG') || condition.includes('HAZE') || condition.includes('MIST')) return 'fog'
+  if (condition.includes('RAIN') || condition.includes('SHOWERS')) {
+    return condition.includes('LIGHT') || condition.includes('CHANCE') ? 'drizzle' : 'rain'
+  }
+  if (condition.includes('CLOUD')) return condition.includes('PARTLY') ? 'partly-cloudy' : 'cloudy'
+  if (condition.includes('WIND')) return 'partly-cloudy'
+  if (condition === 'CLEAR') return 'sunny'
+  if (condition === 'MOSTLY_CLEAR') return 'partly-cloudy'
+  return null
+}
+
+function summarizeConditions(conditions, highs = [], lows = []) {
   const counts = {}
-  codes.filter(Number.isFinite).forEach((code) => {
-    const condition = conditionFromCode(code)
+  conditions.filter((condition) => severity.includes(condition)).forEach((condition) => {
     counts[condition] = (counts[condition] || 0) + 1
   })
   const entries = Object.entries(counts)
@@ -34,6 +49,10 @@ export function summarizeWeather(codes, highs = [], lows = []) {
   return { condition, label: labels[condition], high: average(highs), low: average(lows) }
 }
 
+export function summarizeWeather(codes, highs = [], lows = []) {
+  return summarizeConditions(codes.filter(Number.isFinite).map(conditionFromCode), highs, lows)
+}
+
 function isoDate(date) {
   return date.toISOString().slice(0, 10)
 }
@@ -45,7 +64,7 @@ function addDays(iso, count) {
 }
 
 // Open-Meteo is free and needs no key. Forecasts reach ~16 days ahead; later dates use the same dates last year as a typical-weather guide.
-export async function fetchWeather({ lat, lng, startDate, days }, signal) {
+async function fetchOpenMeteoWeather({ lat, lng, startDate, days }, signal) {
   const end = addDays(startDate, Math.max(Number(days) || 1, 1) - 1)
   const today = isoDate(new Date())
   const horizon = addDays(today, 15)
@@ -72,4 +91,66 @@ export async function fetchWeather({ lat, lng, startDate, days }, signal) {
     low: Math.round(daily.temperature_2m_min?.[index]),
   })).filter((day) => Number.isFinite(day.high) && Number.isFinite(day.low))
   return { ...summary, source: archive ? 'typical' : 'forecast', daily: perDay }
+}
+
+function datesInRange(startDate, days) {
+  return Array.from({ length: days }, (_, index) => addDays(startDate, index))
+}
+
+function summarizeDaily(daily, source) {
+  const summary = summarizeConditions(
+    daily.map((day) => day.condition),
+    daily.map((day) => day.high),
+    daily.map((day) => day.low),
+  )
+  if (!summary) throw new Error('Weather unavailable')
+  return { ...summary, source, daily }
+}
+
+export async function fetchWeather({ lat, lng, destinationId, startDate, days }, signal) {
+  const tripDays = Math.max(Number(days) || 1, 1)
+  const dateRange = datesInRange(startDate, tripDays)
+  let googleDaily = []
+
+  if (destinationId) {
+    const params = new URLSearchParams({ destinationId, startDate, days: String(tripDays) })
+    try {
+      const response = await fetch(`/api/weather?${params}`, { signal })
+      if (!response.ok) throw new Error('Google Weather API unavailable')
+      const data = await response.json()
+      googleDaily = Array.isArray(data.daily) ? data.daily : []
+    } catch (error) {
+      if (signal?.aborted) throw error
+    }
+  }
+
+  const googleByDate = new Map(googleDaily.map((day) => [day.date, day]))
+  if (dateRange.every((date) => googleByDate.has(date))) {
+    return summarizeDaily(dateRange.map((date) => googleByDate.get(date)), 'google')
+  }
+
+  let openMeteo
+  try {
+    openMeteo = await fetchOpenMeteoWeather({ lat, lng, startDate, days: tripDays }, signal)
+  } catch (error) {
+    if (signal?.aborted || !googleDaily.length) throw error
+    return summarizeDaily(googleDaily, 'google-partial')
+  }
+  const openMeteoByDate = new Map(openMeteo.daily.map((day) => [day.date, day]))
+  const providers = new Set()
+  const daily = dateRange.flatMap((date) => {
+    const googleDay = googleByDate.get(date)
+    if (googleDay) {
+      providers.add('google')
+      return [googleDay]
+    }
+    const openMeteoDay = openMeteoByDate.get(date)
+    if (!openMeteoDay) return []
+    providers.add(openMeteo.source)
+    return [openMeteoDay]
+  })
+  const source = providers.has('google') && providers.size > 1
+    ? 'mixed'
+    : providers.has('google') ? 'google' : openMeteo.source
+  return summarizeDaily(daily, source)
 }
