@@ -13,9 +13,9 @@ Open the local URL printed by Vite. Run `npm run build` for a production build a
 
 ## Current scope
 
-The landing page links to destination guides for Kochi and Bali. Each guide has curated sample places, category filters, a shortlist, and trip preference fields. Travelers can create a locally generated draft that arranges selected places across their chosen dates.
+The landing page links to destination guides for Kochi and Bali. Each guide has curated sample places, category filters, a shortlist, and trip preference fields. Travelers can create a locally generated draft or an AI-generated itinerary.
 
-The draft is a front-end prototype: it does not call Gemini or Google Routes, calculate live travel times or exchange rates, or filter restaurants by diet. Those services need further integration before they can provide live results. Destination photos are loaded from Unsplash and Wikimedia Commons and fonts from Google Fonts, so they require an internet connection. Wikimedia photo credits and license links appear on their cards; photos are cropped to fit. Locations without verified venue-specific photos show a placeholder.
+The locally generated draft is a front-end prototype: it does not calculate live travel times or exchange rates, or filter restaurants by diet. Destination photos are loaded from Unsplash and Wikimedia Commons and fonts from Google Fonts, so they require an internet connection. Wikimedia photo credits and license links appear on their cards; photos are cropped to fit. Locations without verified venue-specific photos show a placeholder.
 
 ## Firebase authentication and saved trips
 
@@ -38,15 +38,15 @@ The hero uses the locally stored `public/hero-journey.m4v` and a still poster fr
 
 - Start with a small, curated set of destinations and places, including suggested visit durations and meal categories.
 - Let travelers select places, trip dates, daily start times, and transport preferences.
-- Use a server-side planning service to combine curated data, routing and opening hours, then validate the resulting schedule. Gemini can help propose and explain an itinerary, but should not be the source of truth for schedules or business hours.
+- Use a server-side planning service to combine curated data, routing and opening hours, then validate the resulting schedule. GPT-6 Luna can help propose and explain an itinerary, but should not be the source of truth for schedules or business hours.
 - Use Google Routes for supported route estimates, Open Exchange Rates for hourly currency data, and show timestamps and limitations when live data is unavailable.
 - Keep AI credentials and privileged API calls on the server. Move curated-place data to Firebase only when its data model and access rules are ready.
 
-## AI trip planning (Gemini, free tier)
+## AI trip planning (OpenAI GPT-6 Luna)
 
-"Plan with AI" calls a small Node API (`server/`) that holds the Gemini key, so the key never reaches the browser.
+"Plan with AI" calls a small Node API (`server/`) that holds the OpenAI API key, so the key never reaches the browser.
 
-1. Create a free key at https://aistudio.google.com/apikey and add `GEMINI_API_KEY=...` to `.env.local` (optional: `GEMINI_MODEL`, default `gemini-3.5-flash-lite`).
+1. Create an API key at https://platform.openai.com/api-keys and add `OPENAI_API_KEY=...` to `.env.local` (optional: `OPENAI_MODEL`, default `gpt-6-luna`). Do not use a `VITE_` prefix.
 2. Run the API in one terminal: `npm run api` (port 8787). Run the app in another: `npm run dev` (Vite proxies `/api`).
 
-The API verifies the user's Firebase login, accepts only known place IDs, rate-limits to 2 plans/minute and 20/day per user (200/day overall, adjustable with `GLOBAL_DAILY_LIMIT`), and rejects AI output that invents or drops places. Free-tier prompts may be used by Google to improve its products, so the app sends no personal data—only trip choices. AI plans are not saved to Firestore yet. Deploying needs a host for `server/` (limits are in memory and reset on restart).
+GPT-6 Luna API usage is billed by tokens; check [OpenAI's current pricing](https://developers.openai.com/api/docs/pricing) and configure usage limits in your OpenAI account. The API verifies the user's Firebase login, accepts only known place IDs, rate-limits to 2 plans/minute and 20/day per user (200/day overall, adjustable with `GLOBAL_DAILY_LIMIT`), and rejects AI output that invents or drops places. Requests disable response storage; AI plans are not saved to Firestore. Deploying needs a host for `server/` (limits are in memory and reset on restart). Set `OPENAI_API_KEY` in the deployment's server-side environment variables.

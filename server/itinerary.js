@@ -6,34 +6,37 @@ const dietText = {
 }
 
 export const itinerarySchema = {
-  type: 'OBJECT',
+  type: 'object',
   properties: {
-    summary: { type: 'STRING' },
+    summary: { type: 'string' },
     days: {
-      type: 'ARRAY',
+      type: 'array',
       items: {
-        type: 'OBJECT',
+        type: 'object',
         properties: {
-          theme: { type: 'STRING' },
+          theme: { type: 'string' },
           stops: {
-            type: 'ARRAY',
+            type: 'array',
             items: {
-              type: 'OBJECT',
+              type: 'object',
               properties: {
-                placeId: { type: 'STRING' },
-                startTime: { type: 'STRING' },
-                tip: { type: 'STRING' },
+                placeId: { type: 'string' },
+                startTime: { type: 'string' },
+                tip: { type: 'string' },
               },
               required: ['placeId', 'startTime', 'tip'],
+              additionalProperties: false,
             },
           },
         },
         required: ['theme', 'stops'],
+        additionalProperties: false,
       },
     },
-    tips: { type: 'ARRAY', items: { type: 'STRING' } },
+    tips: { type: 'array', items: { type: 'string' } },
   },
   required: ['summary', 'days', 'tips'],
+  additionalProperties: false,
 }
 
 export function buildPrompt({ destination, stay, placeIds, days, travelers, budget, currency, transport, dietPreference, startTime }) {

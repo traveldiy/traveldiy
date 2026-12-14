@@ -786,7 +786,7 @@ export default function DestinationPlanner({ destination }) {
           <div>
             <p className="eyebrow">THE NEXT LAYER</p>
             <h2>Thoughtful planning,<br /><em>with the details to match.</em></h2>
-            <p>Gemini planning, Google Routes travel estimates, and live Open Exchange Rates conversions can be connected when those services are configured.</p>
+            <p>AI itineraries are powered by GPT-6 Luna. Live route estimates and exchange-rate conversions are not currently connected.</p>
           </div>
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
         </section>

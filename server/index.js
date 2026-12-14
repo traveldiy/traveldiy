@@ -6,10 +6,9 @@ import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, s
 import { buildPrompt, itinerarySchema, validateItinerary } from './itinerary.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
+const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,https://traveldiy.vercel.app').split(',')
-// Stay well inside Gemini free-tier limits (per-minute and per-day request caps).
 const USER_LIMIT = { perMinute: 2, perDay: 20 }
 const GLOBAL_LIMIT_PER_DAY = Number(process.env.GLOBAL_DAILY_LIMIT || 200)
 const MAX_BODY_BYTES = 20_000
@@ -29,7 +28,7 @@ function today() {
 function checkRateLimit(uid) {
   const now = Date.now()
   if (globalDay.date !== today()) globalDay = { date: today(), count: 0 }
-  if (globalDay.count >= GLOBAL_LIMIT_PER_DAY) throw new HttpError(429, 'The AI planner has reached its daily free limit. Please try again tomorrow.')
+  if (globalDay.count >= GLOBAL_LIMIT_PER_DAY) throw new HttpError(429, 'The AI planner has reached its daily limit. Please try again tomorrow.')
 
   const entry = usage.get(uid) || { date: today(), day: 0, recent: [] }
   if (entry.date !== today()) Object.assign(entry, { date: today(), day: 0 })
@@ -132,23 +131,53 @@ function parseRequest(body) {
   return { destination, stay, placeIds, days, travelers, budget, transport: body.transport, dietPreference: body.dietPreference, currency: body.currency, startTime: body.startTime }
 }
 
-async function callGemini(prompt) {
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+async function callOpenAI(prompt) {
+  const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: itinerarySchema, temperature: 0.6 },
+      model: MODEL,
+      input: prompt,
+      store: false,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 5000,
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'travel_itinerary',
+          strict: true,
+          schema: itinerarySchema,
+        },
+      },
     }),
     signal: AbortSignal.timeout(45_000),
   })
-  if (response.status === 429) throw new HttpError(503, 'The AI service is busy right now. Please try again shortly.')
+  let data
+  try {
+    data = await response.json()
+  } catch {
+    data = null
+  }
   if (!response.ok) {
-    console.error('Gemini error', response.status, (await response.text()).slice(0, 300))
+    console.error('OpenAI error', response.status, JSON.stringify(data?.error || data).slice(0, 300))
+    if (response.status === 429 && data?.error?.code === 'insufficient_quota') {
+      throw new HttpError(503, 'The AI planner has reached its OpenAI usage limit. Please try again later.')
+    }
+    if (response.status === 429) throw new HttpError(503, 'The AI service is busy right now. Please try again shortly.')
+    if (response.status === 503) throw new HttpError(503, 'The AI service is temporarily unavailable. Please try again shortly.')
+    if (response.status === 401 || response.status === 403) {
+      throw new HttpError(503, 'The AI planner API key is invalid or does not have access. Please contact the site administrator.')
+    }
     throw new HttpError(502, 'The AI service could not create a plan. Please try again.')
   }
-  const data = await response.json()
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text
+  if (data?.status === 'incomplete') {
+    throw new HttpError(502, 'The AI response was cut off. Try selecting fewer places and try again.')
+  }
+  const content = data?.output?.flatMap((item) => Array.isArray(item.content) ? item.content : []) || []
+  if (content.some((item) => item.type === 'refusal')) {
+    throw new HttpError(502, 'The AI service could not create a plan for these details. Please adjust your selections and try again.')
+  }
+  const text = content.find((item) => item.type === 'output_text')?.text
   try {
     return JSON.parse(text)
   } catch {
@@ -157,11 +186,11 @@ async function callGemini(prompt) {
 }
 
 async function handlePlan(request, response) {
-  if (!process.env.GEMINI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
+  if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseRequest(await readJson(request))
   checkRateLimit(uid)
-  const raw = await callGemini(buildPrompt(input))
+  const raw = await callOpenAI(buildPrompt(input))
   const itinerary = validateItinerary(raw, input)
   if (!itinerary) throw new HttpError(502, 'The AI plan did not match your selected places. Please try again.')
   send(response, 200, { itinerary, model: MODEL }, request)
@@ -230,5 +259,5 @@ export async function handler(request, response) {
 }
 
 if (!process.env.VERCEL) {
-  createServer(handler).listen(PORT, () => console.log(`API listening on http://localhost:${PORT} (model ${MODEL})`))
+  createServer(handler).listen(PORT, () => console.log(`API listening on http://localhost:${PORT} (OpenAI model ${MODEL})`))
 }
