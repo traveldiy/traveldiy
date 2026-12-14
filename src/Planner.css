@@ -80,7 +80,7 @@
 .saved-trips .trip-error { color: #ffbdb2; }
 .saved-trips .trip-message { color: #b6efc4; }
 .trip-form { display: grid; min-width: 0; gap: 14px; }
-.trip-form > label, .form-grid > label { display: grid; min-width: 0; gap: 7px; color: #d9e4db; font-size: 10px; font-weight: 700; }
+.trip-form > label, .form-grid > label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 7px; color: #d9e4db; font-size: 10px; font-weight: 700; }
 .trip-form input:not([type="radio"]), .trip-form select { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; height: 42px; border: 1px solid #526456; border-radius: 8px; padding: 0 11px; color: #f1f5f1; background: #111b16; font: inherit; font-size: 12px; color-scheme: dark; }
 .trip-form input:focus, .trip-form select:focus { border-color: #b6efc4; outline: 2px solid #b6efc455; }
 .form-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
