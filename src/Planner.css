@@ -169,6 +169,7 @@
   .place-image { height: 200px; }
   .planner-sidebar-content { padding: 20px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .trip-form input:not([type="radio"]), .trip-form select { font-size: 16px; }
   .planner-integration-note { padding: 62px 18px; }
   .planner-integration-note h2 { font-size: 39px; }
 }
