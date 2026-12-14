@@ -4,6 +4,7 @@
 .weather-sunny { background: linear-gradient(180deg, #2c8fd1 0%, #62b7e6 45%, #f4d58a 100%); }
 .weather-cloudy { background: linear-gradient(180deg, #5d7488 0%, #8c9eac 55%, #b6c0c6 100%); }
 .weather-fog { background: linear-gradient(180deg, #8d9a9d 0%, #b4bdbd 60%, #cfd5d0 100%); }
+.weather-drizzle { background: radial-gradient(ellipse at 50% 120%, #8ba7b0 0%, transparent 58%), linear-gradient(180deg, #536b7a 0%, #78919d 48%, #a7b8b8 100%); }
 .weather-rain { background: radial-gradient(ellipse at 50% 120%, #5f8fa8 0%, transparent 55%), linear-gradient(180deg, #1f3a52 0%, #2f5873 40%, #4b7f94 75%, #8fb5bd 100%); }
 .weather-storm { background: linear-gradient(180deg, #1a2231 0%, #2b3548 55%, #424d61 100%); }
 .weather-snow { background: linear-gradient(180deg, #6f87a0 0%, #a6b9ca 55%, #dbe5ee 100%); }
@@ -16,9 +17,10 @@
 .weather-clouds span:nth-child(2) { top: 30%; left: -45%; width: 560px; animation-duration: 85s; animation-delay: -30s; }
 .weather-clouds span:nth-child(3) { top: 55%; left: -30%; animation-duration: 110s; animation-delay: -60s; }
 .weather-sunny .weather-clouds { opacity: .35; }
-.weather-cloudy .weather-clouds, .weather-fog .weather-clouds, .weather-snow .weather-clouds { opacity: .8; }
+.weather-cloudy .weather-clouds, .weather-fog .weather-clouds, .weather-drizzle .weather-clouds, .weather-snow .weather-clouds { opacity: .8; }
 .weather-rain .weather-clouds { opacity: .55; }
 .weather-storm .weather-clouds { opacity: .5; }
+.weather-drizzle .weather-clouds span { background: #b9c9ce; }
 .weather-rain .weather-clouds span { background: #9fb6c4; }
 .weather-storm .weather-clouds span { background: #6f7f92; }
 .weather-fog .weather-clouds span { height: 220px; filter: blur(40px); }
@@ -36,8 +38,21 @@
   background-size: 120px 120px;
   animation: weather-rain-far .85s linear infinite;
 }
+.weather-drizzle .weather-precip {
+  opacity: .42;
+  background-image: repeating-linear-gradient(100deg, transparent 0 34px, #e4f2ff88 34px 35px, transparent 35px 67px);
+  background-size: 320px 320px;
+  animation: weather-rain 1.2s linear infinite;
+}
+.weather-drizzle .weather-precip-far {
+  opacity: .24;
+  background-image: repeating-linear-gradient(100deg, transparent 0 17px, #cfe6f755 17px 18px, transparent 18px 43px);
+  background-size: 160px 160px;
+  animation: weather-rain-far 1.8s linear infinite;
+}
 .weather-mist { background: linear-gradient(180deg, transparent 55%, #bfd8e255 100%); }
 .weather-rain .weather-mist { opacity: 1; }
+.weather-drizzle .weather-mist { opacity: .45; }
 .weather-snow .weather-precip {
   opacity: 1;
   background-image: radial-gradient(circle, #fff 0 2px, transparent 3px), radial-gradient(circle, #ffffffcc 0 1.5px, transparent 2.5px);
