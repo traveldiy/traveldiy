@@ -716,13 +716,17 @@ export default function DestinationPlanner({ destination }) {
                       name="dietPreference"
                       value={option.value}
                       checked={dietPreference === option.value}
-                      onChange={(event) => { setDietPreference(event.target.value); setDraft(null) }}
+                      onChange={(event) => setDietPreference(event.target.value)}
                     />
                     <span><strong>{option.label}</strong><small>{option.detail}</small></span>
                   </label>
                 ))}
               </fieldset>
-              <p className="form-note">Your preference guides the Google Maps restaurant search in your working itinerary.</p>
+              <p className="form-note">
+                {draft
+                  ? 'Changing this updates your working itinerary’s restaurant search. Re-plan to apply it to AI-generated advice.'
+                  : 'Your preference guides the Google Maps restaurant search in your working itinerary.'}
+              </p>
               <button className="button planner-primary planner-submit" type="submit" disabled={!user || !selectedPlaces.length || aiLoading}>
                 {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
               </button>

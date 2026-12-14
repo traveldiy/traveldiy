@@ -69,3 +69,7 @@
 .stay-day li strong, .stay-day li small { display: block; }
 .stay-day li strong { font-size: 13px; }
 .stay-day li small { margin-top: 3px; color: #a9b8ad; font-size: 11px; }
+
+@media (max-width: 760px) {
+  .stay-planner { display: none; }
+}
