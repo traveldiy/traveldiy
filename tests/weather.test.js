@@ -4,6 +4,7 @@ import { conditionFromCode, summarizeWeather } from '../src/weather.js'
 
 test('maps weather codes to wallpaper conditions', () => {
   assert.equal(conditionFromCode(0), 'sunny')
+  assert.equal(conditionFromCode(2), 'partly-cloudy')
   assert.equal(conditionFromCode(3), 'cloudy')
   assert.equal(conditionFromCode(51), 'drizzle')
   assert.equal(conditionFromCode(53), 'drizzle')

@@ -1,14 +1,15 @@
-export const weatherIcons = { sunny: '☀️', cloudy: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️', storm: '⛈️', snow: '❄️' }
+export const weatherIcons = { sunny: '☀️', 'partly-cloudy': '🌤️', cloudy: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️', storm: '⛈️', snow: '❄️' }
 
 export const defaultWeather = { condition: 'sunny', label: 'Sunny', source: 'default' }
 
-const labels = { sunny: 'Sunny', cloudy: 'Cloudy', fog: 'Foggy', drizzle: 'Drizzly', rain: 'Rainy', storm: 'Thunderstorms', snow: 'Snowy' }
+const labels = { sunny: 'Sunny', 'partly-cloudy': 'Partly sunny', cloudy: 'Cloudy', fog: 'Foggy', drizzle: 'Drizzly', rain: 'Rainy', storm: 'Thunderstorms', snow: 'Snowy' }
 // When counts tie, the more disruptive weather wins.
-const severity = ['sunny', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'storm']
+const severity = ['sunny', 'partly-cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'storm']
 
 export function conditionFromCode(code) {
   if (code <= 1) return 'sunny'
-  if (code <= 3) return 'cloudy'
+  if (code === 2) return 'partly-cloudy'
+  if (code === 3) return 'cloudy'
   if (code === 45 || code === 48) return 'fog'
   if ([51, 53, 55, 56, 57].includes(code)) return 'drizzle'
   if (code >= 95) return 'storm'
