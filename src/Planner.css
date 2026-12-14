@@ -178,6 +178,15 @@
   .place-card:hover { transform: none; }
 }
 
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 520px) {
+    .trip-form input[type="date"], .trip-form input[type="time"] {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+  }
+}
+
 .saved-trips li.is-open { padding: 6px 8px; border-radius: 6px; background: #b6efc426; }
 .saved-trips li.is-open button { color: #fff; text-decoration: none; font-weight: 700; }
 .save-trip.is-saved { color: #0e2419; background: #b6efc4; }
