@@ -52,10 +52,10 @@ function PlaceImage({ place }) {
   )
 }
 
-function ExploreImage({ src, alt }) {
+function ExploreImage({ src, alt, priority = false }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <span className="explore-card-placeholder">Photos coming soon</span>
-  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+  return <img src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" onError={() => setFailed(true)} />
 }
 
 function dateLabel(date, dayOffset) {
@@ -389,7 +389,7 @@ export default function DestinationPlanner({ destination }) {
                     >
                       <div className="explore-card-image">
                         {groupPlaces[0]?.image ? (
-                          <ExploreImage src={groupPlaces[0].image} alt={groupPlaces[0].imageAlt} />
+                          <ExploreImage src={groupPlaces[0].image} alt={groupPlaces[0].imageAlt} priority={groupName === 'Cafés'} />
                         ) : (
                           <span className="explore-card-placeholder">Photos coming soon</span>
                         )}
