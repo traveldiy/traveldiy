@@ -124,7 +124,7 @@ export const destinations = [
         name: 'Kathakali Performance',
         category: 'Performance',
         duration: '1–2 hours',
-        description: 'Look for a show at Kerala Kathakali Centre or Great K.V. Kathakali Center; confirm timings and booking details.',
+        description: 'The performance starts at 17:00; confirm current timings and booking details before you go.',
         image: 'https://upload.wikimedia.org/wikipedia/commons/0/05/Acteur_de_Kathakali_%28Kochi%2C_Inde%29_%2814219962516%29.jpg',
         imageAlt: 'A Kathakali performer at the Cochin Cultural Centre',
         imageCredit: { author: 'Jean-Pierre Dalbéra', source: 'https://commons.wikimedia.org/wiki/File:Acteur_de_Kathakali_(Kochi,_Inde)_(14219962516).jpg', license: 'CC BY 2.0', licenseUrl: 'https://creativecommons.org/licenses/by/2.0/' },

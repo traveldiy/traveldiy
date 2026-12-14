@@ -56,9 +56,6 @@
 .stay-total-row { color: #0e2419; }
 .stay-totals .stay-total-row { background: #b6efc4; font-size: 15px; }
 .stay-totals .stay-total-row dt, .stay-totals .stay-total-row dd { color: #0e2419; }
-.stay-budget { margin: 10px 0; color: #b6efc4; font-size: 13px; font-weight: 700; }
-.stay-budget.is-over { color: #ffd38a; }
-
 .stay-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 20px; }
 .stay-day { border: 1px solid #405147; border-radius: 12px; padding: 14px; background: #111b16; }
 .stay-day header { display: grid; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid #33443a; }

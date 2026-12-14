@@ -1,4 +1,4 @@
-export function isValidSavedTrip(trip, destination, currencies, dietOptions) {
+export function isValidSavedTrip(trip, destination, dietOptions) {
   if (!Array.isArray(trip.placeIds) || !trip.placeIds.length) return false
   const placeIds = new Set(trip.placeIds)
   const knownIds = new Set(destination.places.map((place) => place.id))
@@ -13,8 +13,6 @@ export function isValidSavedTrip(trip, destination, currencies, dietOptions) {
   return typeof trip.startTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(trip.startTime) &&
     Number.isInteger(trip.days) && trip.days >= 1 && trip.days <= 14 &&
     Number.isInteger(trip.travelers) && trip.travelers >= 1 && trip.travelers <= 30 &&
-    typeof trip.budget === 'number' && Number.isFinite(trip.budget) && trip.budget >= 1 &&
-    currencies.includes(trip.currency) &&
     ['DRIVE', 'TRANSIT'].includes(trip.transport) &&
     dietOptions.some((option) => option.value === trip.dietPreference)
 }

@@ -1,6 +1,5 @@
 import { sanitizeStayChoice, sanitizeStayState } from './savedPlan.js'
 
-const currencies = new Set(['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD'])
 const diets = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
 const restaurantSearchTerms = {
@@ -62,7 +61,6 @@ export function normalizeWorkingItinerary(value, destination) {
     (value.placeIds.length !== placeIds.length || value.placeIds.some((id) => !seen.has(id)))) return null
 
   const travelers = Number.isInteger(value.travelers) && value.travelers >= 1 && value.travelers <= 30 ? value.travelers : 2
-  const budget = typeof value.budget === 'number' && Number.isFinite(value.budget) && value.budget >= 0 ? value.budget : 0
   const stayState = sanitizeStayState(value.stayState) || { stays: [], assignments: [] }
   const stayChoice = sanitizeStayChoice(value.stayChoice) || { mode: 'need', tier: '4-star', own: null }
   const aiExtra = value.aiExtra && typeof value.aiExtra === 'object'
@@ -81,8 +79,6 @@ export function normalizeWorkingItinerary(value, destination) {
     startTime: value.startTime,
     days: schedule.length,
     travelers,
-    budget,
-    currency: currencies.has(value.currency) ? value.currency : 'USD',
     transport: value.transport === 'TRANSIT' ? 'TRANSIT' : 'DRIVE',
     dietPreference: diets.has(value.dietPreference) ? value.dietPreference : 'ANY',
     placeIds,

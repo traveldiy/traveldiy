@@ -114,13 +114,10 @@ function parseRequest(body) {
   }
   const days = Number(body.days)
   const travelers = Number(body.travelers)
-  const budget = Number(body.budget)
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new HttpError(400, 'Days must be between 1 and 14.')
   if (!Number.isInteger(travelers) || travelers < 1 || travelers > 20) throw new HttpError(400, 'Travelers must be between 1 and 20.')
-  if (!Number.isFinite(budget) || budget < 0 || budget > 1e9) throw new HttpError(400, 'Budget is not valid.')
   if (!['DRIVE', 'TRANSIT'].includes(body.transport)) throw new HttpError(400, 'Transport is not valid.')
   if (!['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'].includes(body.dietPreference)) throw new HttpError(400, 'Diet preference is not valid.')
-  if (!/^[A-Z]{3}$/.test(body.currency)) throw new HttpError(400, 'Currency is not valid.')
   if (!/^\d{2}:\d{2}$/.test(body.startTime)) throw new HttpError(400, 'Start time is not valid.')
   const stay = body.stay && typeof body.stay === 'object'
     ? { name: String(body.stay.name || '').replace(/[\r\n]+/g, ' ').slice(0, 100), lat: Number(body.stay.lat), lng: Number(body.stay.lng) }
@@ -128,7 +125,7 @@ function parseRequest(body) {
   if (stay && (!stay.name || !Number.isFinite(stay.lat) || !Number.isFinite(stay.lng) || Math.abs(stay.lat) > 90 || Math.abs(stay.lng) > 180)) {
     throw new HttpError(400, 'Stay is not valid.')
   }
-  return { destination, stay, placeIds, days, travelers, budget, transport: body.transport, dietPreference: body.dietPreference, currency: body.currency, startTime: body.startTime }
+  return { destination, stay, placeIds, days, travelers, transport: body.transport, dietPreference: body.dietPreference, startTime: body.startTime }
 }
 
 async function callOpenAI(prompt) {

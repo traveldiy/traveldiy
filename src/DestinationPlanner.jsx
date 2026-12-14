@@ -18,7 +18,6 @@ import { scrollToSection } from './scrollToSection'
 import { normalizeWorkingItinerary, readPlannerReturn, readWorkingItinerary, scheduleFromDraft, writeWorkingItinerary } from './itineraryStorage'
 import './Planner.css'
 
-const currencies = ['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD']
 const dietOptions = [
   { value: 'ANY', label: 'No preference', detail: 'Anything is fine' },
   { value: 'VEGETARIAN', label: 'Vegetarian', detail: 'No meat or fish' },
@@ -86,8 +85,6 @@ export default function DestinationPlanner({ destination }) {
   const [startTime, setStartTime] = useState('09:00')
   const [days, setDays] = useState('3')
   const [travelers, setTravelers] = useState('2')
-  const [budget, setBudget] = useState('')
-  const [currency, setCurrency] = useState('USD')
   const [transport, setTransport] = useState('DRIVE')
   const [dietPreference, setDietPreference] = useState('ANY')
   const [draft, setDraft] = useState(null)
@@ -225,8 +222,6 @@ export default function DestinationPlanner({ destination }) {
     setStartTime(restored.startTime)
     setDays(String(restored.days))
     setTravelers(String(restored.travelers))
-    setBudget(restored.budget ? String(restored.budget) : '')
-    setCurrency(restored.currency)
     setTransport(restored.transport)
     setDietPreference(restored.dietPreference)
     setStayChoice(restored.stayChoice)
@@ -279,8 +274,6 @@ export default function DestinationPlanner({ destination }) {
           placeIds: selectedPlaces.map((place) => place.id),
           days: Number(days),
           travelers: Number(travelers),
-          budget: Number(budget || 0),
-          currency,
           transport,
           dietPreference,
           startTime,
@@ -323,8 +316,6 @@ export default function DestinationPlanner({ destination }) {
         startTime,
         days: Number(days),
         travelers: Number(travelers),
-        budget: Number(budget),
-        currency,
         transport,
         dietPreference,
         createdAt: serverTimestamp(),
@@ -340,7 +331,7 @@ export default function DestinationPlanner({ destination }) {
   }
 
   function loadTrip(trip) {
-    if (!isValidSavedTrip(trip, destination, currencies, dietOptions)) {
+    if (!isValidSavedTrip(trip, destination, dietOptions)) {
       setTripError('This saved trip contains invalid or unavailable information and could not be opened.')
       return
     }
@@ -350,8 +341,6 @@ export default function DestinationPlanner({ destination }) {
     setStartTime(trip.startTime)
     setDays(String(trip.days))
     setTravelers(String(trip.travelers))
-    setBudget(String(trip.budget))
-    setCurrency(trip.currency)
     setTransport(trip.transport)
     setDietPreference(trip.dietPreference)
     const restored = restorePlan(trip.plan, places, (index) => dateLabel(trip.startDate, index))
@@ -372,7 +361,7 @@ export default function DestinationPlanner({ destination }) {
     setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
 
-  const mostRecentSavedTrip = savedTrips.find((trip) => isValidSavedTrip(trip, destination, currencies, dietOptions))
+  const mostRecentSavedTrip = savedTrips.find((trip) => isValidSavedTrip(trip, destination, dietOptions))
   const canOpenWorkingItinerary = Boolean(draft || (!workingEditActive && mostRecentSavedTrip))
 
   function openWorkingItinerary(savedTrip = null) {
@@ -384,8 +373,6 @@ export default function DestinationPlanner({ destination }) {
         startDate,
         startTime,
         travelers: Number(travelers),
-        budget: Number(budget || 0),
-        currency,
         transport,
         dietPreference,
         stayChoice,
@@ -405,8 +392,6 @@ export default function DestinationPlanner({ destination }) {
         startDate: trip.startDate,
         startTime: trip.startTime,
         travelers: trip.travelers,
-        budget: trip.budget,
-        currency: trip.currency,
         transport: trip.transport,
         dietPreference: trip.dietPreference,
         stayChoice: savedChoice,
@@ -439,8 +424,6 @@ export default function DestinationPlanner({ destination }) {
       startTime: source.startTime,
       days: schedule.length,
       travelers: source.travelers,
-      budget: source.budget,
-      currency: source.currency,
       transport: source.transport,
       dietPreference: source.dietPreference,
       placeIds,
@@ -681,17 +664,8 @@ export default function DestinationPlanner({ destination }) {
                 Travelers
               <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />
               </label>
-              <label>
-                Total trip budget
-                <div className="budget-input">
-                  <input type="number" min="1" step="any" required value={budget} onChange={(event) => { setBudget(event.target.value); setDraft(null) }} />
-                  <select aria-label="Budget currency" value={currency} onChange={(event) => { setCurrency(event.target.value); setDraft(null) }}>
-                    {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
-                  </select>
-                </div>
-              </label>
               <p className="form-note">
-                Local currency: {destination.localCurrency}. Live exchange conversion is not connected yet.
+                Stay and fuel estimates use the local currency ({destination.localCurrency}).
               </p>
               <fieldset className="transport-options">
                 <legend>Getting around</legend>
@@ -738,7 +712,7 @@ export default function DestinationPlanner({ destination }) {
                 <p className="eyebrow"><span><Star /></span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
                 <h3>{startDate ? `Starting ${startDate}` : 'Your itinerary'}</h3>
                 <p className="draft-meta">
-                  {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {currency} {Number(budget).toLocaleString()} total · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}
+                  {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}
                 </p>
                 <p className="itinerary-note">Your day-by-day plan, photos and maps are on the left.</p>
                 <button className={`save-trip${justSaved ? ' is-saved' : ''}`} type="button" disabled={!user || saving} onClick={saveTrip}>
@@ -757,8 +731,7 @@ export default function DestinationPlanner({ destination }) {
             days={draftDayIds}
             startTime={startTime}
             travelers={travelers}
-            budget={budget}
-            currency={currency}
+            currency={destination.localCurrency}
             transport={transport}
             user={user}
             key={staySeed.version}

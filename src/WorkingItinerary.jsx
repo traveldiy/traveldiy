@@ -29,24 +29,25 @@ function stayForDay(nights, dayIndex, isStart) {
   return nights[Math.min(index, nights.length - 1)]
 }
 
-function StayStep({ stay, title, transport }) {
-  if (!stay) {
-    return (
-      <div className="working-stay-step working-stay-step--empty">
-        <span>{title}</span>
-        <strong>No stay is set for this trip</strong>
-        <p>Add your accommodation in the planner to include directions to and from it.</p>
-      </div>
-    )
-  }
-
-  const directions = mapsDirectionsUrl(stay, transport)
+function StayStep({ stay, title, transport, step }) {
   return (
-    <div className="working-stay-step">
-      <span>{title}</span>
-      <strong>{stay.name}</strong>
-      <a href={directions} target="_blank" rel="noreferrer">Get directions to stay</a>
-    </div>
+    <li className={`working-timeline-item working-timeline-item--stay${stay ? '' : ' is-empty'}`}>
+      <span className="working-step-number" aria-hidden="true">{String(step).padStart(2, '0')}</span>
+      <div className="working-timeline-content working-stay-content">
+        <span className="working-step-label">{title}</span>
+        {stay ? (
+          <>
+            <strong>{stay.name}</strong>
+            <a href={mapsDirectionsUrl(stay, transport)} target="_blank" rel="noreferrer">Get directions</a>
+          </>
+        ) : (
+          <>
+            <strong>No stay is set for this trip</strong>
+            <p>Add your accommodation in the planner to include directions to and from it.</p>
+          </>
+        )}
+      </div>
+    </li>
   )
 }
 
@@ -125,8 +126,7 @@ export default function WorkingItinerary({ destination }) {
                 <p>{itinerary.startDate} · {itinerary.days} {itinerary.days === 1 ? 'day' : 'days'} · {completedCount} of {totalStops} stops completed</p>
                 {itinerary.aiExtra?.summary && <p className="working-trip-summary">{itinerary.aiExtra.summary}</p>}
                 <button type="button" className="working-action-link" onClick={modifyInPlanner}>Modify itinerary in planner</button>
-                <p className="working-directions-note">Directions open in Google Maps, which uses your current location as the starting point.</p>
-                <p className="working-progress-note">Visit progress is saved on this device.</p>
+                <p className="working-page-note">Directions open in Google Maps · Visit progress saves on this device.</p>
               </header>
 
               <section className="working-restaurants" aria-labelledby="working-restaurants-heading">
@@ -160,18 +160,18 @@ export default function WorkingItinerary({ destination }) {
                         <h2>{day.label}{day.theme ? ` · ${day.theme}` : ''}</h2>
                       </div>
                     </header>
-                    <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} />
-                    {day.stops.length ? (
-                      <ol className="working-stop-list">
-                        {day.stops.map((stop, stopIndex) => {
-                          const place = placeById.get(stop.placeId)
-                          if (!place) return null
-                          const isComplete = completed.has(place.id)
-                          const directions = mapsDirectionsUrl(place, itinerary.transport)
-                          return (
-                            <li className={`working-stop${isComplete ? ' is-complete' : ''}`} key={place.id}>
+                    <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
+                      <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
+                      {day.stops.map((stop, stopIndex) => {
+                        const place = placeById.get(stop.placeId)
+                        if (!place) return null
+                        const isComplete = completed.has(place.id)
+                        const directions = mapsDirectionsUrl(place, itinerary.transport)
+                        return (
+                          <li className={`working-timeline-item${isComplete ? ' is-complete' : ''}`} key={place.id}>
+                            <span className="working-step-number" aria-hidden="true">{String(stopIndex + 2).padStart(2, '0')}</span>
+                            <div className="working-timeline-content">
                               <div className="working-stop-meta">
-                                <span>STOP {String(stopIndex + 1).padStart(2, '0')}</span>
                                 <span>{stop.startTime || (stopIndex === 0 ? itinerary.startTime : 'Next stop')} · {place.duration}</span>
                               </div>
                               <h3>
@@ -181,16 +181,33 @@ export default function WorkingItinerary({ destination }) {
                               {stop.tip && <p className="working-place-tip">{stop.tip}</p>}
                               <div className="working-stop-actions">
                                 <a className="working-directions-button" href={directions} target="_blank" rel="noreferrer">Get directions</a>
-                                <button type="button" className="working-complete-button" aria-pressed={isComplete} onClick={() => markVisited(place.id)}>
-                                  {isComplete ? `✓ Visit completed: ${place.name}` : `I have completed my visit to ${place.name}`}
+                                <button
+                                  type="button"
+                                  className="working-complete-button"
+                                  aria-label={isComplete ? `Undo visit completion for ${place.name}` : `Mark ${place.name} as visited`}
+                                  aria-pressed={isComplete}
+                                  onClick={() => markVisited(place.id)}
+                                >
+                                  {isComplete ? 'Visited ✓' : 'Mark visited'}
                                 </button>
                               </div>
-                            </li>
-                          )
-                        })}
-                      </ol>
-                    ) : <p className="working-empty-day">No stops are scheduled for this day.</p>}
-                    <StayStep stay={endStay} title="RETURN TO YOUR STAY" transport={itinerary.transport} />
+                            </div>
+                          </li>
+                        )
+                      })}
+                      {!day.stops.length && (
+                        <li className="working-timeline-item working-timeline-item--empty">
+                          <span className="working-step-number" aria-hidden="true">—</span>
+                          <p className="working-empty-day">No stops are scheduled for this day.</p>
+                        </li>
+                      )}
+                      <StayStep
+                        stay={endStay}
+                        title="RETURN TO YOUR STAY"
+                        transport={itinerary.transport}
+                        step={day.stops.length + 2}
+                      />
+                    </ol>
                   </section>
                 )
               })}

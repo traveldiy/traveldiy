@@ -15,8 +15,6 @@ function trip(overrides = {}) {
     startTime: '09:00',
     days: 1,
     travelers: 2,
-    budget: 100,
-    currency: 'INR',
     transport: 'DRIVE',
     dietPreference: 'ANY',
     placeIds: ['chinese-fishing-nets'],
@@ -49,6 +47,7 @@ test('validates working itinerary places and retains only valid completion progr
   }), destination)
   assert.deepEqual(normalized.completedPlaceIds, ['chinese-fishing-nets'])
   assert.equal(normalized.schedule[0].stops[0].placeId, 'chinese-fishing-nets')
+  assert.equal('budget' in normalized, false)
 })
 
 test('rejects duplicate or unknown itinerary stops', () => {

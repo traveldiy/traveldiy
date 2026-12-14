@@ -44,7 +44,7 @@ export function StayCard({ hotel, currency, chosen, onChoose }) {
   )
 }
 
-export default function StayPlanner({ destination, days, startTime, travelers, budget, currency, transport, user, initialTier, initialStays, initialAssignments, onStaysChange }) {
+export default function StayPlanner({ destination, days, startTime, travelers, currency, transport, user, initialTier, initialStays, initialAssignments, onStaysChange }) {
   const nights = Math.max(days.length - 1, 1)
   const allPlaceIds = useMemo(() => [...new Set(days.flat())], [days])
   const signature = JSON.stringify([days, startTime, travelers, transport])
@@ -141,9 +141,7 @@ export default function StayPlanner({ destination, days, startTime, travelers, b
     high: (estimate.totals.fuel?.high || 0) + (estimate.totals.stayCost?.high || 0),
   }
   const converted = estimate?.conversion && estimate.conversion.currency !== estimate.currency ? estimate.conversion : null
-  const budgetValue = Number(budget)
   const totalInUserCurrency = total && converted ? { low: total.low * converted.rate, high: total.high * converted.rate } : null
-  const budgetCompare = total && budgetValue > 0 && (converted ? totalInUserCurrency : currency === estimate.currency ? total : null)
 
   return (
     <section className="stay-planner" id="stay-planner" aria-labelledby="stay-heading">
@@ -267,15 +265,6 @@ export default function StayPlanner({ destination, days, startTime, travelers, b
           {estimate.totals.stays.some((stay) => stay.typical) && <p className="stay-note">Some stay prices use a typical rate for that type of stay rather than the hotel’s own rate, so check current prices before booking.</p>}
           {estimate.totals.stays.some((stay) => !stay.priced) && <p className="stay-note">Your own stay isn’t priced, so the total excludes it.</p>}
           {totalInUserCurrency && <p className="stay-note">≈ {range(Math.round(totalInUserCurrency.low), Math.round(totalInUserCurrency.high), converted.currency)} at today’s exchange rate ({new Date(converted.asOf).toLocaleDateString()}).</p>}
-          {budgetCompare && (
-            <p className={`stay-budget${budgetCompare.high > budgetValue ? ' is-over' : ''}`}>
-              {budgetCompare.high <= budgetValue
-                ? `✓ Within your ${money(budgetValue, currency)} budget, leaving room for food, tickets and extras.`
-                : budgetCompare.low > budgetValue
-                  ? `Over your ${money(budgetValue, currency)} budget even at the low estimate.`
-                  : `Could exceed your ${money(budgetValue, currency)} budget at the high estimate.`}
-            </p>
-          )}
           {estimate.fuel && (
             <p className="stay-note">
               Fuel: {estimate.fuel.label} at {money(estimate.fuel.pricePerLitre, estimate.fuel.currency)}/L ({estimate.fuel.live ? 'read from' : 'could not read live price from'}{' '}

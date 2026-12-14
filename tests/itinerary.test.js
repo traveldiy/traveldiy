@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { itinerarySchema, validateItinerary } from '../server/itinerary.js'
+import { destinations } from '../src/destinations.js'
+import { buildPrompt, itinerarySchema, validateItinerary } from '../server/itinerary.js'
 
 const input = { placeIds: ['a', 'b'], days: 2 }
 const stop = (placeId) => ({ placeId, startTime: '09:00', tip: 'Go early.' })
@@ -16,6 +17,27 @@ test('itinerary schema is valid for strict OpenAI structured output', () => {
     itinerarySchema.properties.days.items.properties.stops.items.required,
     ['placeId', 'startTime', 'tip'],
   )
+})
+
+test('planner prompt includes venue context and schedules explicit scenic and performance timing', () => {
+  const destination = destinations.find((item) => item.id === 'kochi')
+  const placeIds = ['kathakali-performance', 'fort-kochi-beach']
+  const prompt = buildPrompt({
+    destination,
+    placeIds,
+    days: 1,
+    travelers: 1,
+    transport: 'DRIVE',
+    dietPreference: 'ANY',
+    startTime: '09:00',
+    stay: null,
+  })
+
+  assert.match(prompt, /visit context: The performance starts at 17:00/)
+  assert.match(prompt, /visit context: Stroll the seafront/)
+  assert.match(prompt, /schedule those visits at the stated time/)
+  assert.match(prompt, /beaches and scenic viewpoints can suit early morning or late afternoon\/evening/)
+  assert.doesNotMatch(prompt, /id: chinese-fishing-nets/)
 })
 
 test('accepts an itinerary that uses each place once', () => {

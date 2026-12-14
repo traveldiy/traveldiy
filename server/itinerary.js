@@ -39,26 +39,28 @@ export const itinerarySchema = {
   additionalProperties: false,
 }
 
-export function buildPrompt({ destination, stay, placeIds, days, travelers, budget, currency, transport, dietPreference, startTime }) {
+export function buildPrompt({ destination, stay, placeIds, days, travelers, transport, dietPreference, startTime }) {
   const places = destination.places
     .filter((place) => placeIds.includes(place.id))
-    .map((place) => `- id: ${place.id} | ${place.name} | ${place.group} | ${place.category} | typical visit ${place.duration}`)
+    .map((place) => `- id: ${place.id} | ${place.name} | ${place.group} | ${place.category} | typical visit ${place.duration} | visit context: ${place.description || 'No additional venue context provided.'}`)
     .join('\n')
 
   return `You are a careful travel planner for ${destination.name}, ${destination.country}.
 Create a ${days}-day itinerary using ONLY the places listed below, each used exactly once, grouped sensibly by area and energy level so travelers avoid backtracking.
-Each day starts at ${startTime}.${stay ? ` Travelers are staying at "${stay.name}" (lat ${stay.lat}, lng ${stay.lng}); every day starts and ends there, so order stops to keep travel from and back to the stay short.` : ''} Give realistic 24-hour HH:MM start times per stop that respect the typical visit durations.
+Each day starts at ${startTime}.${stay ? ` Travelers are staying at "${stay.name}" (lat ${stay.lat}, lng ${stay.lng}); every day starts and ends there, so order stops to keep travel from and back to the stay short.` : ''} Give realistic 24-hour HH:MM start times per stop that respect the typical visit durations and the visit context.
 
-Traveler details: ${travelers} traveler(s), total budget ${budget} ${currency}, getting around by ${transport === 'DRIVE' ? 'car/taxi' : 'public transit'}, food preference: ${dietText[dietPreference]}.
+Traveler details: ${travelers} traveler(s), getting around by ${transport === 'DRIVE' ? 'car/taxi' : 'public transit'}, food preference: ${dietText[dietPreference]}.
 
-Places (use these ids exactly):
+Places and concise visit context (use these ids exactly):
 ${places}
 
 Rules:
 - Return every listed place id exactly once across all ${days} days; do not invent places.
-- Keep each tip to one short sentence. Do not state opening hours, ticket prices, or performance times as facts; suggest confirming them locally.
+- Treat explicit start times in the visit context as fixed anchors and schedule those visits at the stated time. For example, schedule the Kathakali performance at 17:00 and arrange other stops around it; advise confirming current performance times and bookings.
+- Use the place descriptions to choose an appropriate experience window: beaches and scenic viewpoints can suit early morning or late afternoon/evening for sunrise, sunset, or cooler conditions. Never schedule before the stated daily start time; if that rules out sunrise, prefer the evening option. Do not claim an exact sunrise, sunset, opening time, or schedule unless the context provides it; suggest confirming locally.
+- Keep each tip to one short sentence. Do not invent opening hours, ticket prices, or event schedules.
 - For cafes and restaurants, mention the food preference only in general terms and advise asking the venue; do not claim a menu is suitable.
-- "tips" holds 3 to 5 short general tips (timing, heat, dress at religious sites, budget).
+- "tips" holds 3 to 5 short general tips (timing, heat, dress at religious sites, booking).
 - "summary" is one or two sentences.`
 }
 
