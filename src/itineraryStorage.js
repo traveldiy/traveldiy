@@ -3,6 +3,12 @@ import { sanitizeStayChoice, sanitizeStayState } from './savedPlan.js'
 const currencies = new Set(['USD', 'EUR', 'GBP', 'INR', 'IDR', 'AUD', 'CAD', 'SGD'])
 const diets = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+const restaurantSearchTerms = {
+  ANY: 'restaurants',
+  VEGETARIAN: 'vegetarian restaurants',
+  PURE_VEGETARIAN: 'pure vegetarian restaurants',
+  VEGAN: 'vegan restaurants',
+}
 
 function isIsoDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -126,4 +132,10 @@ export function mapsDirectionsUrl(point, transport = 'DRIVE') {
     travelmode: transport === 'TRANSIT' ? 'transit' : 'driving',
   })
   return `https://www.google.com/maps/dir/?${params}`
+}
+
+export function mapsRestaurantSearchUrl(dietPreference) {
+  const query = restaurantSearchTerms[dietPreference] || restaurantSearchTerms.ANY
+  const params = new URLSearchParams({ api: '1', query: `${query} near me` })
+  return `https://www.google.com/maps/search/?${params}`
 }

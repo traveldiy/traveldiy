@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
-import { apiPublicPost } from './api'
 import { nightStaysFor } from './savedPlan'
-import { mapsDirectionsUrl, normalizeWorkingItinerary, readWorkingItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
+import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, readWorkingItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
 import './WorkingItinerary.css'
 
 const dietPreferenceLabels = {
@@ -12,13 +11,6 @@ const dietPreferenceLabels = {
   VEGETARIAN: 'vegetarian',
   PURE_VEGETARIAN: 'pure vegetarian',
   VEGAN: 'vegan',
-}
-
-const restaurantSearchTerms = {
-  ANY: 'restaurants',
-  VEGETARIAN: 'vegetarian restaurants',
-  PURE_VEGETARIAN: 'pure vegetarian restaurants',
-  VEGAN: 'vegan restaurants',
 }
 
 function readPageState(destination) {
@@ -63,7 +55,6 @@ export default function WorkingItinerary({ destination }) {
   const [detailPlace, setDetailPlace] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
-  const [restaurantSearch, setRestaurantSearch] = useState({ status: 'idle', results: [], error: '', mapsUrl: '' })
   const itinerary = pageState.itinerary
   const placeById = useMemo(() => new Map(destination.places.map((place) => [place.id, place])), [destination.places])
   const nights = useMemo(() => nightStaysFor(itinerary?.stayState, itinerary?.days || 0), [itinerary])
@@ -107,52 +98,6 @@ export default function WorkingItinerary({ destination }) {
     }
   }
 
-  async function findRestaurantsNearMe() {
-    if (!itinerary) return
-    setRestaurantSearch({ status: 'locating', results: [], error: '', mapsUrl: '' })
-
-    let mapsUrl = ''
-    try {
-      if (!navigator.geolocation) throw new Error('Location is not available in this browser.')
-      const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: false,
-          maximumAge: 60_000,
-          timeout: 10_000,
-        })
-      })
-      const { latitude, longitude } = position.coords
-      const preference = itinerary.dietPreference
-      const query = restaurantSearchTerms[preference] || restaurantSearchTerms.ANY
-      mapsUrl = `https://www.google.com/maps/search/?${new URLSearchParams({
-        api: '1',
-        query: `${query} near ${latitude},${longitude}`,
-      })}`
-      setRestaurantSearch({ status: 'searching', results: [], error: '', mapsUrl })
-
-      const data = await apiPublicPost('/api/restaurants/nearby', {
-        latitude,
-        longitude,
-        dietPreference: preference,
-      })
-      if (!Array.isArray(data.restaurants)) throw new Error('The restaurant search returned an invalid response.')
-      setRestaurantSearch({ status: 'success', results: data.restaurants, error: '', mapsUrl })
-    } catch (error) {
-      console.error('Could not find nearby restaurants', error)
-      const locationMessages = {
-        1: 'Your browser blocked location for this site. If you denied access earlier, change this site’s location permission to Ask or Allow in your browser settings, then try again. Browsers cannot show the prompt again while access is blocked.',
-        2: 'Your location could not be determined. Try again when you have a clearer GPS signal.',
-        3: 'The location request timed out. Please try again.',
-      }
-      setRestaurantSearch({
-        status: 'error',
-        results: [],
-        error: locationMessages[error?.code] || error.message || 'Restaurant search failed. Please try again.',
-        mapsUrl,
-      })
-    }
-  }
-
   return (
     <>
       <SiteHeader />
@@ -189,64 +134,19 @@ export default function WorkingItinerary({ destination }) {
                   <p className="eyebrow">FOOD NEAR YOU</p>
                   <h2 id="working-restaurants-heading">Find restaurants near me</h2>
                   <p>
-                    Tap below to request your location; allow access if your browser prompts. Your location is sent to Google Maps for this search only. Results use your{' '}
-                    <strong>{dietPreferenceLabels[itinerary.dietPreference] || dietPreferenceLabels.ANY}</strong> preference as a search term;
-                    confirm menu options with the restaurant.
+                    Open Google Maps to search near you using your{' '}
+                    <strong>{dietPreferenceLabels[itinerary.dietPreference] || dietPreferenceLabels.ANY}</strong> preference;
+                    Google Maps may ask to use your location. Confirm menu options with the restaurant.
                   </p>
-                  <button
-                    type="button"
+                  <a
                     className="working-action-link"
-                    disabled={restaurantSearch.status === 'locating' || restaurantSearch.status === 'searching'}
-                    onClick={findRestaurantsNearMe}
+                    href={mapsRestaurantSearchUrl(itinerary.dietPreference)}
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    {restaurantSearch.status === 'locating'
-                      ? 'Finding your location…'
-                      : restaurantSearch.status === 'searching'
-                        ? 'Searching nearby…'
-                        : 'Find restaurants near me'}
-                  </button>
+                    Find restaurants near me
+                  </a>
                 </div>
-
-                {restaurantSearch.status === 'locating' && <p className="working-restaurants-status" role="status">Requesting your location…</p>}
-                {restaurantSearch.status === 'searching' && <p className="working-restaurants-status" role="status">Looking for highly rated places nearby…</p>}
-                {restaurantSearch.status === 'error' && (
-                  <div className="working-restaurants-error">
-                    <p role="alert">{restaurantSearch.error}</p>
-                    {restaurantSearch.mapsUrl && (
-                      <a href={restaurantSearch.mapsUrl} target="_blank" rel="noreferrer">Search this area in Google Maps</a>
-                    )}
-                  </div>
-                )}
-                {restaurantSearch.status === 'success' && (
-                  restaurantSearch.results.length ? (
-                    <ol className="working-restaurant-results">
-                      {restaurantSearch.results.map((restaurant, index) => (
-                        <li key={restaurant.id}>
-                          <span className="working-restaurant-rank">{String(index + 1).padStart(2, '0')}</span>
-                          <div>
-                            <h3>{restaurant.name}</h3>
-                            {restaurant.address && <p>{restaurant.address}</p>}
-                            <p className="working-restaurant-rating">
-                              <strong>★ {restaurant.rating.toFixed(1)}</strong>
-                              <span>{restaurant.userRatingCount.toLocaleString()} Google Maps ratings</span>
-                            </p>
-                            <a href={restaurant.mapsUri} target="_blank" rel="noreferrer">View on Google Maps</a>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <div className="working-restaurants-status">
-                      <p role="status">No rated restaurants matched nearby.</p>
-                      {restaurantSearch.mapsUrl && (
-                        <a href={restaurantSearch.mapsUrl} target="_blank" rel="noreferrer">Search this area in Google Maps</a>
-                      )}
-                    </div>
-                  )
-                )}
-                {restaurantSearch.status === 'success' && (
-                  <p className="working-restaurants-attribution">Restaurant names and ratings provided by Google Maps.</p>
-                )}
               </section>
 
               {itinerary.schedule.map((day, dayIndex) => {

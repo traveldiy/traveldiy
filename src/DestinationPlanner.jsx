@@ -128,7 +128,7 @@ export default function DestinationPlanner({ destination }) {
     if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) { setWeather(defaultWeather); return undefined }
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      fetchWeather({ ...centre, destinationId: destination.id, startDate, days: dayCount }, controller.signal)
+      fetchWeather({ ...centre, startDate, days: dayCount }, controller.signal)
         .then(setWeather)
         .catch(() => { if (!controller.signal.aborted) setWeather(defaultWeather) })
     }, 400)
@@ -495,7 +495,7 @@ export default function DestinationPlanner({ destination }) {
             <div className="dietary-banner-copy">
               <p className="eyebrow">FOOD THAT FITS YOUR WAY</p>
               <h2>Pure vegetarian or vegan?<br /><em>We’ve got you covered.</em></h2>
-              <p>Choose your preference in trip details. We’ll keep it visible in your itinerary draft while tailored restaurant suggestions are in the works.</p>
+              <p>Choose your preference in trip details to guide the restaurant search from your working itinerary.</p>
             </div>
             <a href="#trip-planner" onClick={(event) => scrollToSection(event, 'trip-planner')}>Set my food preference <span aria-hidden="true">↓</span></a>
           </aside>
@@ -661,11 +661,9 @@ export default function DestinationPlanner({ destination }) {
                     Expect {weather.label.toLowerCase()} weather, around {weather.low}–{weather.high}°C
                   </p>
                   <p className="weather-forecast-note">
-                    {weather.source === 'google' ? <>Forecast for your dates from <span className="google-weather-attribution" translate="no">Google Maps</span>.</>
-                      : weather.source === 'google-partial' ? <>Forecast data is available for some dates only from <span className="google-weather-attribution" translate="no">Google Maps</span>.</>
-                        : weather.source === 'mixed' ? <><span className="google-weather-attribution" translate="no">Google Maps</span> forecast where available; <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> fills the remaining dates.</>
-                        : weather.source === 'forecast' ? <>Forecast for your dates from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>
-                          : <>Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide. Data from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>}
+                    {weather.source === 'forecast'
+                      ? <>Forecast for your dates from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>
+                      : <>Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide. Data from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>}
                   </p>
                   <ul>
                     {weather.daily.map((day) => (
@@ -724,7 +722,7 @@ export default function DestinationPlanner({ destination }) {
                   </label>
                 ))}
               </fieldset>
-              <p className="form-note">Your preference appears in the draft; live restaurant filtering is not connected yet.</p>
+              <p className="form-note">Your preference guides the Google Maps restaurant search in your working itinerary.</p>
               <button className="button planner-primary planner-submit" type="submit" disabled={!user || !selectedPlaces.length || aiLoading}>
                 {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
               </button>

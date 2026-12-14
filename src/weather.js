@@ -17,22 +17,6 @@ export function conditionFromCode(code) {
   return 'rain'
 }
 
-export function conditionFromGoogleType(type) {
-  const condition = String(type || '').toUpperCase()
-  if (!condition || condition === 'TYPE_UNSPECIFIED') return null
-  if (condition.includes('THUNDER') || condition.includes('HAIL')) return 'storm'
-  if (condition.includes('SNOW') || condition.includes('SLEET') || condition.includes('ICE')) return 'snow'
-  if (condition.includes('FOG') || condition.includes('HAZE') || condition.includes('MIST')) return 'fog'
-  if (condition.includes('RAIN') || condition.includes('SHOWERS')) {
-    return condition.includes('LIGHT') || condition.includes('CHANCE') ? 'drizzle' : 'rain'
-  }
-  if (condition.includes('CLOUD')) return condition.includes('PARTLY') ? 'partly-cloudy' : 'cloudy'
-  if (condition.includes('WIND')) return 'partly-cloudy'
-  if (condition === 'CLEAR') return 'sunny'
-  if (condition === 'MOSTLY_CLEAR') return 'partly-cloudy'
-  return null
-}
-
 function summarizeConditions(conditions, highs = [], lows = []) {
   const counts = {}
   conditions.filter((condition) => severity.includes(condition)).forEach((condition) => {
@@ -93,64 +77,6 @@ async function fetchOpenMeteoWeather({ lat, lng, startDate, days }, signal) {
   return { ...summary, source: archive ? 'typical' : 'forecast', daily: perDay }
 }
 
-function datesInRange(startDate, days) {
-  return Array.from({ length: days }, (_, index) => addDays(startDate, index))
-}
-
-function summarizeDaily(daily, source) {
-  const summary = summarizeConditions(
-    daily.map((day) => day.condition),
-    daily.map((day) => day.high),
-    daily.map((day) => day.low),
-  )
-  if (!summary) throw new Error('Weather unavailable')
-  return { ...summary, source, daily }
-}
-
-export async function fetchWeather({ lat, lng, destinationId, startDate, days }, signal) {
-  const tripDays = Math.max(Number(days) || 1, 1)
-  const dateRange = datesInRange(startDate, tripDays)
-  let googleDaily = []
-
-  if (destinationId) {
-    const params = new URLSearchParams({ destinationId, startDate, days: String(tripDays) })
-    try {
-      const response = await fetch(`/api/weather?${params}`, { signal })
-      if (!response.ok) throw new Error('Google Weather API unavailable')
-      const data = await response.json()
-      googleDaily = Array.isArray(data.daily) ? data.daily : []
-    } catch (error) {
-      if (signal?.aborted) throw error
-    }
-  }
-
-  const googleByDate = new Map(googleDaily.map((day) => [day.date, day]))
-  if (dateRange.every((date) => googleByDate.has(date))) {
-    return summarizeDaily(dateRange.map((date) => googleByDate.get(date)), 'google')
-  }
-
-  let openMeteo
-  try {
-    openMeteo = await fetchOpenMeteoWeather({ lat, lng, startDate, days: tripDays }, signal)
-  } catch (error) {
-    if (signal?.aborted || !googleDaily.length) throw error
-    return summarizeDaily(googleDaily, 'google-partial')
-  }
-  const openMeteoByDate = new Map(openMeteo.daily.map((day) => [day.date, day]))
-  const providers = new Set()
-  const daily = dateRange.flatMap((date) => {
-    const googleDay = googleByDate.get(date)
-    if (googleDay) {
-      providers.add('google')
-      return [googleDay]
-    }
-    const openMeteoDay = openMeteoByDate.get(date)
-    if (!openMeteoDay) return []
-    providers.add(openMeteo.source)
-    return [openMeteoDay]
-  })
-  const source = providers.has('google') && providers.size > 1
-    ? 'mixed'
-    : providers.has('google') ? 'google' : openMeteo.source
-  return summarizeDaily(daily, source)
+export function fetchWeather({ lat, lng, startDate, days }, signal) {
+  return fetchOpenMeteoWeather({ lat, lng, startDate, days }, signal)
 }

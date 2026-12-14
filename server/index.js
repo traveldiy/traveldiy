@@ -4,8 +4,6 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations } from '../src/destinations.js'
 import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
 import { buildPrompt, itinerarySchema, validateItinerary } from './itinerary.js'
-import { fetchGoogleForecast } from './googleWeather.js'
-import { fetchNearbyRestaurants } from './googlePlaces.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
@@ -16,19 +14,13 @@ const USER_LIMIT = { perMinute: 2, perDay: 20 }
 const GLOBAL_LIMIT_PER_DAY = Number(process.env.GLOBAL_DAILY_LIMIT || 200)
 const MAX_BODY_BYTES = 20_000
 const LOOKUPS_PER_MINUTE = 30
-const WEATHER_REQUESTS_PER_MINUTE = 30
-const RESTAURANT_REQUESTS_PER_MINUTE = Number(process.env.GOOGLE_PLACES_PER_MINUTE_LIMIT || 3)
-const RESTAURANT_DAILY_LIMIT = Number(process.env.GOOGLE_PLACES_DAILY_LIMIT || 20)
 const lookups = new Map()
-const weatherRequests = new Map()
-const restaurantRequests = new Map()
 
 const jwks = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'))
 const appCheckJwks = createRemoteJWKSet(new URL('https://firebaseappcheck.googleapis.com/v1/jwks'))
 const APP_CHECK_PROJECT_NUMBER = process.env.VITE_FIREBASE_MESSAGING_SENDER_ID
 const usage = new Map()
 let globalDay = { date: '', count: 0 }
-let restaurantDay = { date: '', count: 0 }
 
 function today() {
   return new Date().toISOString().slice(0, 10)
@@ -57,38 +49,6 @@ function checkLookupLimit(uid) {
   if (recent.length >= LOOKUPS_PER_MINUTE) throw new HttpError(429, 'Too many requests. Please wait a moment.')
   recent.push(now)
   lookups.set(uid, recent)
-}
-
-function checkWeatherLimit(request) {
-  const forwardedFor = request.headers['x-forwarded-for']
-  const clientIp = (Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor)?.split(',')[0].trim()
-    || request.socket?.remoteAddress
-    || 'unknown'
-  const now = Date.now()
-  const recent = (weatherRequests.get(clientIp) || []).filter((time) => now - time < 60_000)
-  if (recent.length >= WEATHER_REQUESTS_PER_MINUTE) throw new HttpError(429, 'Too many weather requests. Please wait a moment.')
-  recent.push(now)
-  weatherRequests.set(clientIp, recent)
-}
-
-function checkRestaurantLimit(request) {
-  const forwardedFor = request.headers['x-forwarded-for']
-  const clientIp = (Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor)?.split(',')[0].trim()
-    || request.socket?.remoteAddress
-    || 'unknown'
-  const now = Date.now()
-  if (restaurantDay.date !== today()) restaurantDay = { date: today(), count: 0 }
-  if (restaurantDay.count >= RESTAURANT_DAILY_LIMIT) {
-    throw new HttpError(429, 'Restaurant search has reached its daily limit. Please try again tomorrow.')
-  }
-
-  const recent = (restaurantRequests.get(clientIp) || []).filter((time) => now - time < 60_000)
-  if (recent.length >= RESTAURANT_REQUESTS_PER_MINUTE) {
-    throw new HttpError(429, 'Too many restaurant searches. Please wait a moment.')
-  }
-  recent.push(now)
-  restaurantRequests.set(clientIp, recent)
-  restaurantDay.count += 1
 }
 
 async function verifyAppCheck(request) {
@@ -227,79 +187,6 @@ async function handleLookup(request, response, handler) {
   }
 }
 
-function isIsoDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-function addDays(date, count) {
-  const result = new Date(`${date}T00:00:00.000Z`)
-  result.setUTCDate(result.getUTCDate() + count)
-  return result.toISOString().slice(0, 10)
-}
-
-async function handleWeather(request, response) {
-  const { searchParams } = new URL(request.url, 'http://localhost')
-  const destination = destinations.find((item) => item.id === searchParams.get('destinationId'))
-  if (!destination) throw new HttpError(400, 'Unknown destination.')
-  const startDate = searchParams.get('startDate')
-  const days = Number(searchParams.get('days'))
-  if (!isIsoDate(startDate) || !Number.isInteger(days) || days < 1 || days > 14) {
-    throw new HttpError(400, 'Weather dates are not valid.')
-  }
-
-  const endDate = addDays(startDate, days - 1)
-  const todayDate = today()
-  if (endDate < addDays(todayDate, -1) || startDate > addDays(todayDate, 10)) {
-    send(response, 200, { daily: [] }, request)
-    return
-  }
-  if (!process.env.GOOGLE_WEATHER_API_KEY) throw new HttpError(503, 'Google Weather API is not configured.')
-  checkWeatherLimit(request)
-
-  const lat = destination.places.reduce((sum, place) => sum + place.lat, 0) / destination.places.length
-  const lng = destination.places.reduce((sum, place) => sum + place.lng, 0) / destination.places.length
-  try {
-    const { daily: forecast, expiresAt } = await fetchGoogleForecast({ lat, lng })
-    const daily = forecast.filter((day) => day.date >= startDate && day.date <= endDate)
-    const cacheSeconds = Math.floor((expiresAt - Date.now()) / 1000)
-    const cacheControl = cacheSeconds > 0 ? `public, max-age=0, s-maxage=${cacheSeconds}` : 'no-store'
-    send(response, 200, { daily }, request, cacheControl)
-  } catch (error) {
-    console.error('Google Weather API request failed', error.message)
-    throw new HttpError(502, 'Google Weather API is unavailable.')
-  }
-}
-
-async function handleNearbyRestaurants(request, response) {
-  await verifyAppCheck(request)
-  if (!process.env.GOOGLE_PLACES_API_KEY) {
-    throw new HttpError(503, 'Google Places is not configured. Add a server-side GOOGLE_PLACES_API_KEY to enable restaurant search.')
-  }
-
-  const body = await readJson(request)
-  const validLatitude = Number.isFinite(body?.latitude) && Math.abs(body.latitude) <= 90
-  const validLongitude = Number.isFinite(body?.longitude) && Math.abs(body.longitude) <= 180
-  const validDietPreferences = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
-  if (!validLatitude || !validLongitude || !validDietPreferences.has(body?.dietPreference)) {
-    throw new HttpError(400, 'Location or food preference is not valid.')
-  }
-  checkRestaurantLimit(request)
-
-  try {
-    const restaurants = await fetchNearbyRestaurants({
-      latitude: body.latitude,
-      longitude: body.longitude,
-      dietPreference: body.dietPreference,
-    })
-    send(response, 200, { restaurants }, request)
-  } catch (error) {
-    console.error('Google Places API request failed', error.message)
-    throw new HttpError(502, 'Google Maps restaurant search failed. Please try again.')
-  }
-}
-
 function send(response, status, body, request, cacheControl = 'no-store') {
   const origin = request.headers.origin
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': cacheControl }
@@ -329,10 +216,6 @@ export async function handler(request, response) {
       const photos = await placePhotos(searchParams.get('destinationId'), searchParams.get('placeId'))
       if (!photos) throw new HttpError(404, 'Place not found.')
       send(response, 200, { photos }, request)
-    } else if (request.method === 'GET' && pathname === '/api/weather') {
-      await handleWeather(request, response)
-    } else if (request.method === 'POST' && pathname === '/api/restaurants/nearby') {
-      await handleNearbyRestaurants(request, response)
     } else if (request.method === 'POST' && pathname === '/api/plan') {
       await handlePlan(request, response)
     } else if (request.method === 'POST' && lookupRoutes[pathname]) {

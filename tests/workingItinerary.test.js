@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { destinations } from '../src/destinations.js'
-import { mapsDirectionsUrl, normalizeWorkingItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
+import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
 
 const destination = destinations.find((item) => item.id === 'kochi')
 
@@ -72,4 +72,22 @@ test('creates a Google Maps directions link in the trip travel mode', () => {
   assert.equal(url.origin, 'https://www.google.com')
   assert.equal(url.searchParams.get('destination'), `${destination.places[0].lat},${destination.places[0].lng}`)
   assert.equal(url.searchParams.get('travelmode'), 'transit')
+})
+
+test('creates Google Maps restaurant searches from the saved food preference', () => {
+  const searches = [
+    ['ANY', 'restaurants near me'],
+    ['VEGETARIAN', 'vegetarian restaurants near me'],
+    ['PURE_VEGETARIAN', 'pure vegetarian restaurants near me'],
+    ['VEGAN', 'vegan restaurants near me'],
+  ]
+
+  for (const [dietPreference, expectedQuery] of searches) {
+    const savedItinerary = normalizeWorkingItinerary(trip({ dietPreference }), destination)
+    const url = new URL(mapsRestaurantSearchUrl(savedItinerary.dietPreference))
+    assert.equal(url.origin, 'https://www.google.com')
+    assert.equal(url.pathname, '/maps/search/')
+    assert.equal(url.searchParams.get('api'), '1')
+    assert.equal(url.searchParams.get('query'), expectedQuery)
+  }
 })

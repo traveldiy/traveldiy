@@ -17,20 +17,6 @@
 .working-restaurants-intro > p:not(.eyebrow) { max-width: 720px; margin: 0 0 16px; color: #bdc9c1; font-size: 13px; line-height: 1.65; }
 .working-restaurants-intro > p strong { color: #d7f0db; }
 .working-restaurants-intro .working-action-link { margin-top: 2px; }
-.working-action-link:disabled { cursor: progress; opacity: .7; }
-.working-restaurants-status, .working-restaurants-error { margin: 16px 0 0; color: #c4d2c7; font-size: 13px; line-height: 1.6; }
-.working-restaurants-status a, .working-restaurants-error a { color: #b6efc4; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.working-restaurants-error [role="alert"] { margin: 0 0 8px; color: #ffcabf; }
-.working-restaurant-results { display: grid; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
-.working-restaurant-results li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 14px; align-items: start; border: 1px solid #405147; border-radius: 12px; padding: 16px; background: #101914; }
-.working-restaurant-rank { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #789880; border-radius: 50%; color: #b6efc4; font-size: 11px; font-weight: 700; }
-.working-restaurant-results h3 { margin: 0 0 5px; color: #f1f5f1; font-size: 17px; }
-.working-restaurant-results li > div > p { margin: 0 0 8px; color: #b9c7bc; font-size: 12px; line-height: 1.55; }
-.working-restaurant-results .working-restaurant-rating { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.working-restaurant-rating strong { color: #f8d980; }
-.working-restaurant-rating span { color: #aab9ad; }
-.working-restaurant-results a { display: inline-flex; margin-top: 3px; color: #b6efc4; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.working-restaurants-attribution { margin: 16px 0 0; color: #aab9ad; font-size: 11px; }
 .working-day { margin-top: 24px; border: 1px solid #405147; border-radius: 18px; padding: clamp(16px, 3vw, 26px); background: #15211b; box-shadow: 0 15px 40px #0002; }
 .working-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .working-day-heading span, .working-stop-meta span:first-child, .working-stay-step > span { color: #a6e2ae; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
