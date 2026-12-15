@@ -91,6 +91,7 @@ export default function DestinationPlanner({ destination }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768)
   const [exploreGroup, setExploreGroup] = useState(null)
   const [weather, setWeather] = useState(defaultWeather)
+  const [weatherError, setWeatherError] = useState('')
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
   const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
@@ -113,22 +114,32 @@ export default function DestinationPlanner({ destination }) {
     () => destination.places.filter((place) => selectedIds.includes(place.id)),
     [destination.places, selectedIds],
   )
-  const centre = useMemo(() => ({
-    lat: destination.places.reduce((sum, place) => sum + place.lat, 0) / destination.places.length,
-    lng: destination.places.reduce((sum, place) => sum + place.lng, 0) / destination.places.length,
-  }), [destination.places])
 
   useEffect(() => {
     const dayCount = Number(days)
-    if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) { setWeather(defaultWeather); return undefined }
+    if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) {
+      setWeather(defaultWeather)
+      setWeatherError('')
+      return undefined
+    }
     const controller = new AbortController()
+    setWeather({ ...defaultWeather, source: 'loading' })
+    setWeatherError('')
     const timer = setTimeout(() => {
-      fetchWeather({ ...centre, startDate, days: dayCount }, controller.signal)
-        .then(setWeather)
-        .catch(() => { if (!controller.signal.aborted) setWeather(defaultWeather) })
+      fetchWeather({ destinationId: destination.id, startDate, days: dayCount }, controller.signal)
+        .then((result) => {
+          setWeather(result)
+          setWeatherError('')
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) {
+            setWeather({ ...defaultWeather, source: 'error' })
+            setWeatherError(error.message)
+          }
+        })
     }, 400)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [destination.id, startDate, days, centre])
+  }, [destination.id, startDate, days])
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth < 768)
@@ -448,7 +459,11 @@ export default function DestinationPlanner({ destination }) {
           <div className="destination-hero-content">
             <a className="destination-back" href="/#destinations">← All destinations</a>
             <p className="weather-chip">
-              {weather.source === 'default' ? 'Pick your dates to see the weather' : <>{weather.label}{weather.high != null && ` · ${weather.low}–${weather.high}°C`} <small>{weather.source === 'forecast' ? 'forecast for your dates' : 'typical for these dates'}</small></>}
+              {weather.source === 'default' ? 'Pick your dates to see the weather'
+                : weather.source === 'loading' ? 'Checking the forecast…'
+                  : weather.source === 'unavailable' ? 'No forecast available for those dates'
+                    : weather.source === 'error' ? 'Weather forecast unavailable'
+                      : <>{weather.label}{weather.high != null && ` · ${weather.low}–${weather.high}°C`} <small>forecast for your dates</small></>}
             </p>
             <p className="eyebrow"><span><Star /></span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
             <h1>Find your way<br />around <em>{destination.name}.</em></h1>
@@ -634,9 +649,8 @@ export default function DestinationPlanner({ destination }) {
                     Expect {weather.label.toLowerCase()} weather, around {weather.low}–{weather.high}°C
                   </p>
                   <p className="weather-forecast-note">
-                    {weather.source === 'forecast'
-                      ? <>Forecast for your dates from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>
-                      : <>Your dates are too far out for a forecast, so this is based on the same dates last year. Treat it as a guide. Data from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</>}
+                    Forecast from <a href="https://www.foreca.com/" target="_blank" rel="noreferrer">Foreca</a>.
+                    {weather.daily.length < Number(days) && ' Forecasts are available up to 14 days ahead, so only part of this trip is covered.'}
                   </p>
                   <ul>
                     {weather.daily.map((day) => (
@@ -650,6 +664,12 @@ export default function DestinationPlanner({ destination }) {
                   </ul>
                 </div>
               )}
+              {weather.source === 'unavailable' && (
+                <p className="weather-forecast-note" role="status">
+                  Weather forecasts by Foreca are available up to 14 days ahead.
+                </p>
+              )}
+              {weather.source === 'error' && <p className="weather-forecast-note" role="alert">{weatherError}</p>}
               <label>
                 Travelers
               <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />

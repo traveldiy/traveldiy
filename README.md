@@ -50,3 +50,9 @@ The hero uses the locally stored `public/hero-journey.m4v` and a still poster fr
 2. Run the API in one terminal: `npm run api` (port 8787). Run the app in another: `npm run dev` (Vite proxies `/api`).
 
 GPT-6 Luna API usage is billed by tokens; check [OpenAI's current pricing](https://developers.openai.com/api/docs/pricing) and configure usage limits in your OpenAI account. The API verifies the user's Firebase login, accepts only known place IDs, rate-limits to 2 plans/minute and 20/day per user (200/day overall, adjustable with `GLOBAL_DAILY_LIMIT`), and rejects AI output that invents or drops places. Requests disable response storage; AI plans are not saved to Firestore. Deploying needs a host for `server/` (limits are in memory and reset on restart). Set `OPENAI_API_KEY` in the deployment's server-side environment variables.
+
+## Foreca weather forecasts
+
+The planner requests daily forecasts from Foreca through the server; the API key is never sent to the browser. Create a Foreca Freemium key and add `FORECA_API_KEY=...` to `.env.local` for local development, or configure `FORECA_API_KEY` as a server-side environment variable in production. Restart the API server after changing the local key. Forecasts are available for today through 14 days ahead; dates outside that window and historical weather are not provided.
+
+Foreca Freemium includes up to 2,000 requests per day and is for non-commercial use only. Check Foreca's current [plan terms](https://business.foreca.com/weather-api/pricing) before deploying for commercial use.

@@ -4,6 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations } from '../src/destinations.js'
 import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
 import { buildPrompt, itinerarySchema, validateItinerary } from './itinerary.js'
+import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -213,6 +214,21 @@ async function handleLookup(request, response, handler) {
   }
 }
 
+async function handleWeather(request, response) {
+  const { searchParams } = new URL(request.url, 'http://localhost')
+  try {
+    const result = await fetchForecaWeather({
+      destinationId: searchParams.get('destinationId'),
+      startDate: searchParams.get('startDate'),
+      days: Number(searchParams.get('days')),
+    })
+    send(response, 200, result, request, 'public, max-age=900')
+  } catch (error) {
+    if (error instanceof ForecaWeatherError) throw new HttpError(error.status, error.message)
+    throw error
+  }
+}
+
 function send(response, status, body, request, cacheControl = 'no-store') {
   const origin = request.headers.origin
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': cacheControl }
@@ -242,6 +258,8 @@ export async function handler(request, response) {
       const photos = await placePhotos(searchParams.get('destinationId'), searchParams.get('placeId'))
       if (!photos) throw new HttpError(404, 'Place not found.')
       send(response, 200, { photos }, request)
+    } else if (request.method === 'GET' && pathname === '/api/weather') {
+      await handleWeather(request, response)
     } else if (request.method === 'POST' && pathname === '/api/plan') {
       await handlePlan(request, response)
     } else if (request.method === 'POST' && lookupRoutes[pathname]) {
