@@ -215,7 +215,6 @@ footer .logo-dot, .footer-inner > span { color: var(--travel-rust); }
   background: var(--travel-paper);
   box-shadow: 0 18px 42px var(--travel-shadow);
 }
-.planner-sidebar .weather-backdrop { opacity: .12; filter: saturate(.55) sepia(.2); }
 .planner-sidebar-content { scrollbar-color: #bca27f var(--travel-sand); }
 .planner-sidebar .eyebrow { color: var(--travel-rust); }
 .planner-sidebar .eyebrow span, .planner-sidebar-heading h2 em { color: var(--travel-rust); }
