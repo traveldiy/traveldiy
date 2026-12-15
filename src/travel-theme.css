@@ -227,7 +227,7 @@ footer .logo-dot, .footer-inner > span { color: var(--travel-rust); }
 .trip-form input:not([type="radio"]), .trip-form select, .account-form input {
   border-color: var(--travel-line);
   color: var(--travel-ink);
-  background: #fffdf8;
+  background-color: #fffdf8;
   color-scheme: light;
 }
 .trip-form input:focus, .trip-form select:focus { border-color: var(--travel-rust); outline-color: #a3543630; }
