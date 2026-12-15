@@ -2,6 +2,8 @@ export const destinations = [
   {
     id: 'kochi',
     name: 'Kochi',
+    homepageName: 'Kerala',
+    homepagePath: '#/kerala',
     country: 'India',
     timezone: 'Asia/Kolkata',
     region: 'Kerala, India',

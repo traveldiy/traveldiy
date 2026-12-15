@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Star, Arrow } from './Icons'
 import DestinationPlanner from './DestinationPlanner'
+import KeralaMap from './KeralaMap'
 import { destinations } from './destinations'
 import SiteHeader from './SiteHeader'
 import SiteFooter from './SiteFooter'
@@ -82,6 +83,9 @@ function App() {
   const workingDestinationId = hash.match(/^#\/itinerary\/([^/?#]+)$/)?.[1]
   const workingDestination = destinations.find((place) => place.id === workingDestinationId)
 
+  if (hash === '#/kerala') {
+    return <KeralaMap />
+  }
   if (workingDestination) {
     return <WorkingItinerary key={workingDestination.id} destination={workingDestination} />
   }
@@ -159,13 +163,13 @@ function App() {
           </div>
           <div className="destination-grid">
             {destinations.map((place, index) => (
-              <a className="destination-card" href={`#/plan/${place.id}`} key={place.id}>
+              <a className="destination-card" href={place.homepagePath || `#/plan/${place.id}`} key={place.id}>
                 <div className="card-image">
                   <img src={place.image} alt={place.imageAlt} loading="lazy" />
                   <span className="card-tag">{place.label}</span>
                   <span className="card-arrow"><Arrow diagonal /></span>
                 </div>
-                <div className="card-title"><h3>{place.name}</h3><span>0{index + 1} / {place.country}</span></div>
+                <div className="card-title"><h3>{place.homepageName || place.name}</h3><span>0{index + 1} / {place.country}</span></div>
                 <p>{place.description}</p>
               </a>
             ))}
