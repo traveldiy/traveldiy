@@ -18,7 +18,10 @@
 
 /* Group places modal list */
 .group-places-count { margin: 0 0 16px; color: #a9c1ae; font-size: 12px; font-weight: 700; }
-.group-places-list { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.group-places-dialog { overflow: hidden; }
+.group-places-inner { display: flex; flex-direction: column; max-height: min(85dvh, 900px); padding: 0; overflow: hidden; }
+.group-places-header { position: relative; flex: 0 0 auto; padding: clamp(20px, 4vw, 36px) clamp(20px, 4vw, 36px) 8px; }
+.group-places-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; margin-top: 0; padding: 8px clamp(20px, 4vw, 36px) 0; overflow-y: auto; overscroll-behavior: contain; }
 .group-place-item { display: flex; gap: 14px; align-items: center; border: 1px solid #33443a; border-radius: 12px; padding: 12px; background: #17231e; cursor: pointer; transition: border-color .2s, background .2s; }
 .group-place-item:hover { border-color: #b6efc4; background: #1c3028; }
 .group-place-image { flex: 0 0 auto; width: 76px; height: 76px; border-radius: 10px; overflow: hidden; background: #27382f; }
@@ -32,7 +35,11 @@
 .group-place-add { display: flex; justify-content: space-between; align-items: center; min-height: 32px; border: 1px solid #647a69; border-radius: 8px; padding: 0 10px; color: #eaf3eb; background: transparent; font-size: 10px; font-weight: 700; cursor: pointer; transition: background .2s, color .2s; margin-top: 8px; }
 .group-place-add:hover, .group-place-add.is-added { border-color: #b6efc4; color: #0e2419; background: #b6efc4; }
 .group-place-add span { font-size: 17px; }
-.group-places-note { margin: 18px 0 0; color: #a9b8ad; font-size: 11px; line-height: 1.6; }
+.group-places-note { margin: 6px 0 0; color: #a9b8ad; font-size: 11px; line-height: 1.6; }
+.group-places-footer { flex: 0 0 auto; padding: 16px clamp(20px, 4vw, 36px) max(20px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, #17251e00 0%, #17251ee8 30%, #17251e 100%); }
+.group-places-done { width: 100%; min-height: 52px; border: 1px solid #c9f4d2; border-radius: 12px; padding: 0 20px; color: #102518; background: #b6efc4; box-shadow: 0 8px 20px #0004, inset 0 1px #ffffff66; font: inherit; font-weight: 800; cursor: pointer; opacity: 1; }
+.group-places-done:hover { background: #c9f4d2; }
+.group-places-done:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 /* Mobile explore cards (rendered by DestinationPlanner on mobile) */
 .explore-cards { display: grid; gap: 16px; margin-top: 4px; }

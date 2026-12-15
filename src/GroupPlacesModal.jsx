@@ -13,17 +13,19 @@ export default function GroupPlacesModal({ title, places, onClose, onSelectPlace
   return (
     <dialog
       ref={dialog}
-      className="place-details"
+      className="place-details group-places-dialog"
       aria-labelledby="group-places-title"
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="place-details-inner">
-        <button type="button" className="place-details-close" aria-label="Close" onClick={onClose}>×</button>
-        <h2 id="group-places-title">{title}</h2>
-        <p className="group-places-count">{places.length} place{places.length !== 1 ? 's' : ''}</p>
+      <div className="place-details-inner group-places-inner">
+        <div className="group-places-header">
+          <button type="button" className="place-details-close" aria-label="Close" onClick={onClose}>×</button>
+          <h2 id="group-places-title">{title}</h2>
+          <p className="group-places-count">{places.length} place{places.length !== 1 ? 's' : ''}</p>
+        </div>
         <div className="group-places-list">
           {places.map((place) => {
             const isSelected = selectedIds.includes(place.id)
@@ -70,8 +72,11 @@ export default function GroupPlacesModal({ title, places, onClose, onSelectPlace
               </div>
             )
           })}
+          <p className="place-details-note group-places-note">Tap a place to see more details.</p>
         </div>
-        <p className="place-details-note group-places-note">Tap a place to see more details.</p>
+        <div className="group-places-footer">
+          <button type="button" className="group-places-done" onClick={onClose}>Done</button>
+        </div>
       </div>
     </dialog>
   )

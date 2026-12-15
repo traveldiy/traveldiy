@@ -104,6 +104,15 @@ export default function WorkingItinerary({ destination }) {
       <SiteHeader />
       <main className="working-itinerary-page">
         <div className="working-itinerary-shell">
+          <div
+            className="working-itinerary-cover"
+            role="img"
+            aria-label={destination.imageAlt}
+            style={{ '--working-image': `url("${destination.heroImage || destination.image}")` }}
+          >
+            <span>FIELD NOTES · {destination.region.toUpperCase()}</span>
+            <strong>{destination.name}</strong>
+          </div>
           {!itinerary ? (
             <section className="working-itinerary-empty">
               <a className="working-back-link" href={`#/plan/${destination.id}`}>← Back to {destination.name} planner</a>
