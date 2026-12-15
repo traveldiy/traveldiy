@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
+import WeatherBackdrop from './WeatherBackdrop'
+import { defaultWeather, fetchWeather } from './weather'
 import { nightStaysFor } from './savedPlan'
 import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, readWorkingItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
+import { weatherIcons } from './weather'
 import './WorkingItinerary.css'
 
 const dietPreferenceLabels = {
@@ -27,6 +30,12 @@ function stayForDay(nights, dayIndex, isStart) {
   if (!nights.length) return null
   const index = isStart ? Math.max(dayIndex - 1, 0) : dayIndex
   return nights[Math.min(index, nights.length - 1)]
+}
+
+function dateAtOffset(date, offset) {
+  const result = new Date(`${date}T00:00:00Z`)
+  result.setUTCDate(result.getUTCDate() + offset)
+  return result.toISOString().slice(0, 10)
 }
 
 function StayStep({ stay, title, transport, step }) {
@@ -56,9 +65,15 @@ export default function WorkingItinerary({ destination }) {
   const [detailPlace, setDetailPlace] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
+  const [weather, setWeather] = useState(defaultWeather)
+  const [weatherError, setWeatherError] = useState('')
   const itinerary = pageState.itinerary
   const placeById = useMemo(() => new Map(destination.places.map((place) => [place.id, place])), [destination.places])
   const nights = useMemo(() => nightStaysFor(itinerary?.stayState, itinerary?.days || 0), [itinerary])
+  const weatherByDate = useMemo(
+    () => new Map((weather.daily || []).map((day) => [day.date, day])),
+    [weather.daily],
+  )
   const completed = new Set(itinerary?.completedPlaceIds || [])
   const completedCount = itinerary?.schedule.flatMap((day) => day.stops).filter((stop) => completed.has(stop.placeId)).length || 0
   const totalStops = itinerary?.placeIds.length || 0
@@ -66,6 +81,33 @@ export default function WorkingItinerary({ destination }) {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [destination.id])
+
+  useEffect(() => {
+    if (!itinerary) {
+      setWeather(defaultWeather)
+      setWeatherError('')
+      return undefined
+    }
+
+    const controller = new AbortController()
+    fetchWeather({
+      destinationId: destination.id,
+      startDate: itinerary.startDate,
+      days: itinerary.days,
+    }, controller.signal)
+      .then((result) => {
+        setWeather(result)
+        setWeatherError('')
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setWeather({ ...defaultWeather, source: 'error' })
+          setWeatherError(error.message)
+        }
+      })
+
+    return () => controller.abort()
+  }, [destination.id, itinerary?.startDate, itinerary?.days])
 
   function markVisited(placeId) {
     if (!itinerary) return
@@ -136,6 +178,18 @@ export default function WorkingItinerary({ destination }) {
                 {itinerary.aiExtra?.summary && <p className="working-trip-summary">{itinerary.aiExtra.summary}</p>}
                 <button type="button" className="working-action-link" onClick={modifyInPlanner}>Modify itinerary in planner</button>
                 <p className="working-page-note">Directions open in Google Maps · Visit progress saves on this device.</p>
+                {weather.source === 'forecast' && (
+                  <p className="working-weather-note">
+                    Weather wallpaper by <a href="https://www.foreca.com/" target="_blank" rel="noreferrer">Foreca</a>
+                    {weather.daily.length < itinerary.days && ' · Forecasts are limited to 14 days ahead.'}
+                  </p>
+                )}
+                {weather.source === 'unavailable' && (
+                  <p className="working-weather-note">Foreca forecasts are available up to 14 days ahead.</p>
+                )}
+                {weather.source === 'error' && (
+                  <p className="working-weather-note" role="alert">Weather wallpaper unavailable: {weatherError}</p>
+                )}
               </header>
 
               <section className="working-restaurants" aria-labelledby="working-restaurants-heading">
@@ -161,13 +215,21 @@ export default function WorkingItinerary({ destination }) {
               {itinerary.schedule.map((day, dayIndex) => {
                 const startStay = stayForDay(nights, dayIndex, true)
                 const endStay = stayForDay(nights, dayIndex, false)
+                const dayWeather = weatherByDate.get(dateAtOffset(itinerary.startDate, dayIndex))
                 return (
-                  <section className="working-day" key={`${day.label}-${dayIndex}`}>
+                  <section className={`working-day${dayWeather ? ' has-day-weather' : ''}`} key={`${day.label}-${dayIndex}`}>
+                    {dayWeather && <WeatherBackdrop condition={dayWeather.condition} />}
                     <header className="working-day-heading">
                       <div>
                         <span>DAY {String(dayIndex + 1).padStart(2, '0')}</span>
                         <h2>{day.label}{day.theme ? ` · ${day.theme}` : ''}</h2>
                       </div>
+                      {dayWeather && (
+                        <span className="working-day-weather">
+                          <span aria-hidden="true">{weatherIcons[dayWeather.condition]}</span>
+                          {dayWeather.label} · {dayWeather.low}–{dayWeather.high}°C
+                        </span>
+                      )}
                     </header>
                     <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
                       <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
