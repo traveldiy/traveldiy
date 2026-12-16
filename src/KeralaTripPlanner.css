@@ -206,6 +206,12 @@
   font-size: 12px;
 }
 
+.kerala-trip-fields input[type="date"],
+.kerala-trip-fields input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .kerala-trip-fields input:focus-visible,
 .kerala-trip-fields select:focus-visible {
   outline: 3px solid #b5c8ad;
