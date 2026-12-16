@@ -192,8 +192,10 @@
 
 .kerala-trip-fields input,
 .kerala-trip-fields select {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
   height: 42px;
   padding: 0 10px;
   border: 1px solid #ded9cc;
