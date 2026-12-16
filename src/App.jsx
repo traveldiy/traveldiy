@@ -128,8 +128,9 @@ function App() {
     const areaId = keralaAreaMatch[1]
     const destination = keralaAreaDestination(areaId)
     if (destination) {
+      const returnQuery = new URLSearchParams(keralaAreaMatch[2] || '')
       const returnAreas = getKeralaRegionIds(keralaAreaMatch[2], keralaPlanningAreaIds)
-      const returnHash = `#/kerala-trip${returnAreas.length ? `?areas=${encodeURIComponent(returnAreas.join(','))}` : ''}`
+      const returnHash = `#/kerala-trip${returnQuery.has('areas') ? `?areas=${encodeURIComponent(returnAreas.join(','))}` : ''}`
       return (
         <DestinationPlanner
           key={`kerala-area-${areaId}`}
@@ -142,7 +143,14 @@ function App() {
   }
   if (keralaTripMatch || keralaPlanMatch) {
     const query = keralaTripMatch?.[1] ?? keralaPlanMatch?.[1]
-    return <KeralaTripPlanner key={hash} initialRegionIds={getKeralaRegionIds(query, keralaPlanningAreaIds)} />
+    const hasInitialRegionSelection = new URLSearchParams(query || '').has('areas')
+    return (
+      <KeralaTripPlanner
+        key={hash}
+        initialRegionIds={getKeralaRegionIds(query, keralaPlanningAreaIds)}
+        hasInitialRegionSelection={hasInitialRegionSelection}
+      />
+    )
   }
   if (keralaMapMatch) {
     return <KeralaMap key={hash} initialRegionIds={getKeralaRegionIds(keralaMapMatch[1])} />

@@ -67,10 +67,8 @@ export default function KeralaMap({ initialRegionIds = [] }) {
   }
 
   const buildTrip = () => {
-    const query = selectedRegionIds.length
-      ? `?${new URLSearchParams({ areas: selectedRegionIds.join(',') })}`
-      : ''
-    window.location.hash = `#/kerala-trip${query}`
+    const query = new URLSearchParams({ areas: selectedRegionIds.join(',') })
+    window.location.hash = `#/kerala-trip?${query}`
   }
 
   return (

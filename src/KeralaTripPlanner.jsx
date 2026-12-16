@@ -9,6 +9,7 @@ import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import { keralaTripDestination } from './destinations'
 import { keralaRegions } from './keralaRegions'
+import { resolveKeralaRequiredRegionIds } from './keralaPlannerState'
 import { defaultWeather, fetchItineraryWeather } from './weather'
 import {
   normalizeWorkingItinerary,
@@ -128,7 +129,7 @@ function restoreDraft() {
   }
 }
 
-export default function KeralaTripPlanner({ initialRegionIds = [] }) {
+export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialRegionSelection = false }) {
   const { user, loading: authLoading, error: authError } = useAuth()
   const [restored] = useState(restoreDraft)
   const [days, setDays] = useState(restored.plannerState?.days || String(restored.itinerary?.days || 5))
@@ -144,9 +145,12 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
       ? restored.itinerary.tripPreferences.interests
       : ['scenic', 'beaches'],
   )
-  const [requiredRegionIds, setRequiredRegionIds] = useState(
-    restored.plannerState?.requiredRegionIds || restored.itinerary?.tripPreferences?.requiredRegionIds || initialRegionIds,
-  )
+  const [requiredRegionIds, setRequiredRegionIds] = useState(() => resolveKeralaRequiredRegionIds({
+    hasInitialSelection: hasInitialRegionSelection,
+    initialRegionIds,
+    plannerState: restored.plannerState,
+    itinerary: restored.itinerary,
+  }))
   const [mustVisitPlaceIds, setMustVisitPlaceIds] = useState(() => {
     const placeIds = restored.favoritePlaceIds ?? restored.itinerary?.tripPreferences?.mustVisitPlaceIds ?? []
     return placeIds.filter((id) => {
@@ -593,7 +597,9 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
       />
       <main className="kerala-trip-page">
         <div className="kerala-trip-content">
-          <a className="kerala-trip-back" href="#/kerala">← Explore the Kerala map</a>
+          <a className="kerala-trip-back" href={`#/kerala?areas=${encodeURIComponent(requiredRegionIds.join(','))}`}>
+            ← Explore the Kerala map
+          </a>
           <header className="kerala-trip-heading">
             <p className="kerala-trip-eyebrow"><Star /> YOUR WHOLE KERALA TRIP</p>
             <h1>Every day, <em>beautifully planned.</em></h1>
