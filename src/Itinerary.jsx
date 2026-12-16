@@ -236,7 +236,11 @@ export default function Itinerary({
                 ))}
               </ol>
             </>
-          ) : <p className="draft-empty">No stops on this day.</p>}
+          ) : (
+            <p className="draft-empty">
+              {day.travelNote ? 'Travel-only day. Follow the transfer notes above and confirm your travel times.' : 'No stops on this day.'}
+            </p>
+          )}
         </section>
         )
       })}

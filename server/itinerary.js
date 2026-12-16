@@ -1,4 +1,5 @@
 import { keralaPlanningAreas } from '../src/keralaPlaces.js'
+import { keralaTripDestination } from '../src/destinations.js'
 
 const dietText = {
   ANY: 'no dietary restriction',
@@ -169,6 +170,51 @@ Rules:
 - Return a concise summary and 3 to 5 general practical tips.`
 }
 
+export function buildKeralaEditPrompt({ itinerary, request }) {
+const placesById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+const currentDays = itinerary.schedule.map((day, index) => ({
+  day: index + 1,
+  date: day.label,
+  theme: day.theme,
+  travelNote: day.travelNote,
+  overnightArea: day.overnightArea,
+  stops: day.stops.map((stop) => ({
+    placeId: stop.placeId,
+    name: placesById.get(stop.placeId)?.name,
+    startTime: stop.startTime,
+  })),
+}))
+const availablePlaces = keralaTripDestination.places.map((place) => (
+  `- ${place.id} | ${place.name} | ${place.group} (${place.regionId}) | ${place.category} | typical visit ${place.duration} | ${place.description || 'No additional context.'}`
+)).join('\n')
+const preferences = itinerary.tripPreferences
+const areaNames = new Map(keralaPlanningAreas.map((area) => [area.id, area.name]))
+
+return `You are editing an existing ${itinerary.days}-day Kerala, India itinerary. Apply the traveler's request while keeping the same trip dates, length, traveler count, transport, and food preference.
+
+Current trip: start date ${itinerary.startDate}, daily start time ${itinerary.startTime}, ${itinerary.travelers} traveler(s), transport ${itinerary.transport}, food preference ${dietText[itinerary.dietPreference]}.
+Interests: ${preferences.interests.join(', ') || 'not specified'}; pace: ${preferences.pace}; arrival area: ${areaNames.get(preferences.startArea)}; departure area: ${areaNames.get(preferences.endArea)}.
+Required areas: ${preferences.requiredRegionIds.join(', ') || 'none'}.
+Places the traveler marked as must-visit (keep these): ${preferences.mustVisitPlaceIds.join(', ') || 'none'}.
+
+Current itinerary:
+${JSON.stringify(currentDays)}
+
+Available places (use these IDs exactly; do not invent attractions):
+${availablePlaces}
+
+Traveler's edit request: ${JSON.stringify(request)}
+
+Rules:
+- Return exactly ${itinerary.days} days. Keep days not affected by the request as unchanged as practical, including their stop order. Modify only what is needed to satisfy the request.
+- Use only available place IDs, use each place at most once, keep every must-visit place, and include at least one place from each required area.
+- A day may have no attraction stops only when it is a transfer or departure day and its travelNote explains the plan. Keep at least one attraction stop somewhere in the full trip.
+- For an airport or flight departure, put the transfer in travelNote; do not invent an airport attraction ID, flight number, departure time, route duration, or fare. Recommend confirming airport and airline details.
+- Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Use an empty string only for a transfer-only day when the traveler leaves and will not stay overnight.
+- Use realistic 24-hour HH:MM start times for attraction stops. Keep tips short and grounded in the supplied context.
+- Return a concise summary and 3 to 5 general practical tips.`
+}
+
 export function validateItinerary(raw, { placeIds, days }) {
   if (!raw || typeof raw.summary !== 'string' || !Array.isArray(raw.days) || !Array.isArray(raw.tips)) return null
   if (raw.days.length !== days) return null
@@ -207,6 +253,7 @@ export function validateKeralaItinerary(raw, {
   minStopsPerDay,
   startAreaId,
   endAreaId,
+  allowEmptyDays = false,
 }) {
   if (!raw || typeof raw.summary !== 'string' || !raw.summary.trim() ||
     !Array.isArray(raw.days) || raw.days.length !== days ||
@@ -220,10 +267,15 @@ export function validateKeralaItinerary(raw, {
   const cleanDays = []
 
   for (const [dayIndex, day] of raw.days.entries()) {
-    if (!day || !Array.isArray(day.stops) || day.stops.length < minStopsPerDay || day.stops.length > 4 ||
+    if (!day || !Array.isArray(day.stops) || day.stops.length > 4 ||
+      (!allowEmptyDays && day.stops.length < minStopsPerDay) ||
       typeof day.theme !== 'string' || !day.theme.trim() ||
-      typeof day.overnightArea !== 'string' || !areaNames.has(day.overnightArea)) return null
+      typeof day.travelNote !== 'string' ||
+      typeof day.overnightArea !== 'string' ||
+      (!areaNames.has(day.overnightArea) && !(allowEmptyDays && day.stops.length === 0 && day.overnightArea === ''))) return null
 
+    const travelNote = clean(day.travelNote, 240)
+    if (allowEmptyDays && day.stops.length === 0 && !travelNote.trim()) return null
     const stops = []
     for (const stop of day.stops) {
       const place = placeById.get(stop?.placeId)
@@ -240,17 +292,18 @@ export function validateKeralaItinerary(raw, {
     }
 
     const dayRegions = new Set(stops.map(({ placeId }) => placeById.get(placeId).regionId))
-    if (dayIndex === 0 && !dayRegions.has(startAreaId)) return null
-    if (dayIndex === days - 1 && !dayRegions.has(endAreaId)) return null
+    if (stops.length && dayIndex === 0 && !dayRegions.has(startAreaId)) return null
+    if (stops.length && dayIndex === days - 1 && !dayRegions.has(endAreaId)) return null
 
     cleanDays.push({
       theme: clean(day.theme, 80),
-      travelNote: clean(day.travelNote, 240),
+      travelNote,
       overnightArea: day.overnightArea,
       stops,
     })
   }
 
+  if (!seenPlaces.size) return null
   if (requiredRegionIds.some((regionId) => !seenRegions.has(regionId))) return null
   if (mustVisitPlaceIds.some((placeId) => !seenPlaces.has(placeId))) return null
 

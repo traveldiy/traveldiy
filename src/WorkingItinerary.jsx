@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
+import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
+import { useAuth } from './AuthContext'
+import { db } from './firebase'
 import WeatherBackdrop from './WeatherBackdrop'
 import { defaultWeather, fetchItineraryWeather } from './weather'
 import { nightStaysFor } from './savedPlan'
-import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, readWorkingItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
+import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, readWorkingItinerary, restoreSavedItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
 import { weatherIcons } from './weather'
 import './WorkingItinerary.css'
 
@@ -19,10 +22,10 @@ const dietPreferenceLabels = {
 function readPageState(destination) {
   try {
     const stored = readWorkingItinerary(destination.id)
-    return { itinerary: normalizeWorkingItinerary(stored, destination), error: '' }
+    return { itinerary: normalizeWorkingItinerary(stored, destination), error: '', loading: false }
   } catch (error) {
     console.error('Could not load working itinerary', error)
-    return { itinerary: null, error: 'Could not load this itinerary from this device. Please return to the planner and try again.' }
+    return { itinerary: null, error: 'Could not load this itinerary from this device. Please return to the planner and try again.', loading: false }
   }
 }
 
@@ -65,8 +68,11 @@ function StayStep({ stay, title, transport, step }) {
   )
 }
 
-export default function WorkingItinerary({ destination }) {
-  const [pageState, setPageState] = useState(() => readPageState(destination))
+export default function WorkingItinerary({ destination, savedTripId = null }) {
+  const { user, loading: authLoading } = useAuth()
+  const [pageState, setPageState] = useState(() => savedTripId
+    ? { itinerary: null, error: '', loading: true }
+    : readPageState(destination))
   const [detailPlace, setDetailPlace] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
@@ -90,6 +96,33 @@ export default function WorkingItinerary({ destination }) {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [destination.id])
+
+  useEffect(() => {
+    if (!savedTripId || authLoading) return undefined
+    if (!user || !db) {
+      setPageState({ itinerary: null, error: 'Sign in to open this saved itinerary from your account.', loading: false })
+      return undefined
+    }
+
+    let active = true
+    setPageState({ itinerary: null, error: '', loading: true })
+    getDoc(doc(db, 'users', user.uid, 'trips', savedTripId))
+      .then((snapshot) => {
+        if (!snapshot.exists()) throw new Error('Saved itinerary not found.')
+        const itinerary = restoreSavedItinerary(snapshot.data(), savedTripId, destination)
+        if (!itinerary) throw new Error('Saved itinerary data is invalid.')
+        if (active) setPageState({ itinerary, error: '', loading: false })
+      })
+      .catch((error) => {
+        console.error('Could not load saved itinerary from account', error)
+        if (active) setPageState({
+          itinerary: null,
+          error: 'Could not load this itinerary from your account. Check your connection and try again.',
+          loading: false,
+        })
+      })
+    return () => { active = false }
+  }, [savedTripId, user, authLoading, destination])
 
   useEffect(() => {
     if (!itinerary) {
@@ -125,7 +158,7 @@ export default function WorkingItinerary({ destination }) {
     return () => controller.abort()
   }, [destination.id, itinerary?.startDate, itinerary?.days, placeById])
 
-  function markVisited(placeId) {
+  async function markVisited(placeId) {
     if (!itinerary) return
     const completedPlaceIds = completed.has(placeId)
       ? itinerary.completedPlaceIds.filter((id) => id !== placeId)
@@ -136,13 +169,23 @@ export default function WorkingItinerary({ destination }) {
       return
     }
     try {
-      writeWorkingItinerary(destination.id, updated)
+      if (savedTripId) {
+        if (!user || !db) throw new Error('Sign in to update this saved itinerary.')
+        await updateDoc(doc(db, 'users', user.uid, 'trips', savedTripId), {
+          workingItinerary: updated,
+          updatedAt: serverTimestamp(),
+        })
+      } else {
+        writeWorkingItinerary(destination.id, updated)
+      }
       setPageState({ itinerary: updated, error: '' })
       setActionError('')
       setActionMessage(completedPlaceIds.includes(placeId) ? 'Visit marked as complete.' : 'Visit completion undone.')
     } catch (error) {
       console.error('Could not save visit progress', error)
-      setActionError('Could not save your progress on this device. Check available browser storage and try again.')
+      setActionError(savedTripId
+        ? 'Could not save your visit to your account. Please try again.'
+        : 'Could not save your progress on this device. Check available browser storage and try again.')
     }
   }
 
@@ -171,7 +214,11 @@ export default function WorkingItinerary({ destination }) {
             <span>FIELD NOTES · {destination.region.toUpperCase()}</span>
             <strong>{destination.name}</strong>
           </div>
-          {!itinerary ? (
+          {pageState.loading ? (
+            <section className="working-itinerary-empty">
+              <p role="status">Loading your saved itinerary…</p>
+            </section>
+          ) : !itinerary ? (
             <section className="working-itinerary-empty">
               <a className="working-back-link" href={`#/plan/${destination.id}`}>← Back to {destination.name} planner</a>
               <p className="eyebrow">YOUR TRIP, ON THE GO</p>
@@ -193,7 +240,9 @@ export default function WorkingItinerary({ destination }) {
                 <p>{itinerary.startDate} · {itinerary.days} {itinerary.days === 1 ? 'day' : 'days'} · {completedCount} of {totalStops} stops completed</p>
                 {itinerary.aiExtra?.summary && <p className="working-trip-summary">{itinerary.aiExtra.summary}</p>}
                 <button type="button" className="working-action-link" onClick={modifyInPlanner}>Modify itinerary in planner</button>
-                <p className="working-page-note">Directions open in Google Maps · Visit progress saves on this device.</p>
+                <p className="working-page-note">
+                  Directions open in Google Maps · {savedTripId ? 'Itinerary and visit progress save to your account.' : 'Visit progress saves on this device.'}
+                </p>
                 {weather.source === 'forecast' && (
                   <p className="working-weather-note">
                     Weather wallpaper by <a href="https://www.foreca.com/" target="_blank" rel="noreferrer">Foreca</a>
@@ -254,7 +303,9 @@ export default function WorkingItinerary({ destination }) {
                     {day.travelNote && <p className="working-day-travel-note">{day.travelNote}</p>}
                     {day.overnightArea && <p className="working-day-overnight-note">Overnight around <strong>{day.overnightArea}</strong></p>}
                     <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
-                      <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
+                      {day.stops.length > 0 && (
+                        <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
+                      )}
                       {day.stops.map((stop, stopIndex) => {
                         const place = placeById.get(stop.placeId)
                         if (!place) return null
@@ -291,15 +342,19 @@ export default function WorkingItinerary({ destination }) {
                       {!day.stops.length && (
                         <li className="working-timeline-item working-timeline-item--empty">
                           <span className="working-step-number" aria-hidden="true">—</span>
-                          <p className="working-empty-day">No stops are scheduled for this day.</p>
+                          <p className="working-empty-day">
+                            {day.travelNote ? 'Travel-only day. Follow the notes above and confirm your transfer details.' : 'No stops are scheduled for this day.'}
+                          </p>
                         </li>
                       )}
-                      <StayStep
-                        stay={endStay}
-                        title="RETURN TO YOUR STAY"
-                        transport={itinerary.transport}
-                        step={day.stops.length + 2}
-                      />
+                      {day.stops.length > 0 && (
+                        <StayStep
+                          stay={endStay}
+                          title="RETURN TO YOUR STAY"
+                          transport={itinerary.transport}
+                          step={day.stops.length + 2}
+                        />
+                      )}
                     </ol>
                   </section>
                 )

@@ -118,7 +118,12 @@ function makeDraft(startDate, dayCount, places) {
   }))
 }
 
-export default function DestinationPlanner({ destination, keralaAreaId, keralaReturnHash = '#/kerala-trip' }) {
+export default function DestinationPlanner({
+  destination,
+  keralaAreaId,
+  keralaReturnHash = '#/kerala-trip',
+  initialSavedTripId = null,
+}) {
   const { user, loading: authLoading, error: authError } = useAuth()
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
@@ -147,6 +152,7 @@ export default function DestinationPlanner({ destination, keralaAreaId, keralaRe
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
   const [openedTripId, setOpenedTripId] = useState(null)
+  const [pendingSavedTripId, setPendingSavedTripId] = useState(initialSavedTripId)
   const [justSaved, setJustSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [workingEditActive, setWorkingEditActive] = useState(false)
@@ -440,6 +446,25 @@ export default function DestinationPlanner({ destination, keralaAreaId, keralaRe
     setTripMessage(`Opened your trip from ${trip.startDate}. Your itinerary is shown below.`)
     setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
+
+  useEffect(() => {
+    if (!pendingSavedTripId || authLoading) return
+    if (!user) {
+      setTripError('Sign in to open this saved trip.')
+      setPendingSavedTripId(null)
+      return
+    }
+    if (tripsLoading || savedTripsState.uid !== user.uid) return
+    if (tripError) {
+      setPendingSavedTripId(null)
+      return
+    }
+
+    const savedTrip = savedTrips.find((trip) => trip.id === pendingSavedTripId)
+    setPendingSavedTripId(null)
+    if (savedTrip) loadTrip(savedTrip)
+    else setTripError('This saved trip could not be found in your account.')
+  }, [authLoading, pendingSavedTripId, savedTrips, savedTripsState.uid, tripError, tripsLoading, user])
 
   const mostRecentSavedTrip = savedTrips.find((trip) => isValidSavedTrip(trip, destination, dietOptions))
   const canOpenWorkingItinerary = Boolean(draft || (!workingEditActive && mostRecentSavedTrip))

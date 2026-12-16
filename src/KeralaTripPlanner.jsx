@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { Arrow, Star } from './Icons'
 import { useAuth } from './AuthContext'
-import { appCheckHeaders, auth } from './firebase'
+import { appCheckHeaders, auth, db } from './firebase'
 import Itinerary from './Itinerary'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
@@ -19,7 +20,6 @@ import {
   writeKeralaFavoritePlaceIds,
   writeKeralaPlannerDraft,
   writePlannerReturn,
-  writeWorkingItinerary,
 } from './itineraryStorage'
 import { keralaInterests, keralaPlanningAreas } from './keralaPlaces'
 import './KeralaTripPlanner.css'
@@ -160,10 +160,18 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
   const [draft, setDraft] = useState(restored.draft)
   const [aiExtra, setAiExtra] = useState(restored.itinerary?.aiExtra || null)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [isEditingItinerary, setIsEditingItinerary] = useState(false)
+  const [editRequest, setEditRequest] = useState('')
+  const [editError, setEditError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [generationError, setGenerationError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [detailPlace, setDetailPlace] = useState(null)
-  const [hasSavedItinerary, setHasSavedItinerary] = useState(Boolean(restored.itinerary))
+  const [savedTripId, setSavedTripId] = useState(restored.itinerary?.savedTripId || null)
+  const [hasSavedItinerary, setHasSavedItinerary] = useState(Boolean(restored.itinerary?.savedTripId))
+  const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
+  const [savedTripsLoading, setSavedTripsLoading] = useState(false)
+  const [savedTripsError, setSavedTripsError] = useState('')
   const [draftNeedsRefresh, setDraftNeedsRefresh] = useState(restored.draftNeedsRefresh)
   const [weather, setWeather] = useState(defaultWeather)
   const [weatherError, setWeatherError] = useState('')
@@ -181,6 +189,14 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
     const regionId = day.places.map((place) => place.regionId).find(Boolean)
     return !regionId || !weatherByDate.has(`${regionId}:${dateAtOffset(startDate, dayIndex)}`)
   }) || false
+  const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+  const saveActionLabel = saving
+    ? 'Saving to your account…'
+    : !user
+      ? 'Log in to save this itinerary'
+      : savedTripId
+        ? hasSavedItinerary ? 'Open saved trip' : 'Save changes & open'
+        : 'Save itinerary & open'
 
   useLayoutEffect(() => {
     const resetScroll = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
@@ -217,6 +233,38 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
 
     return () => controller.abort()
   }, [draft, startDate, itineraryRegionIds])
+
+  useEffect(() => {
+    if (!user || !db) {
+      setSavedTripsState({ uid: null, items: [] })
+      setSavedTripsLoading(false)
+      setSavedTripsError('')
+      return undefined
+    }
+
+    setSavedTripsLoading(true)
+    setSavedTripsError('')
+    const savedTripsQuery = query(
+      collection(db, 'users', user.uid, 'trips'),
+      where('destinationId', '==', 'kerala'),
+    )
+    return onSnapshot(savedTripsQuery, (snapshot) => {
+      const items = snapshot.docs
+        .map((savedTrip) => ({ id: savedTrip.id, ...savedTrip.data() }))
+        .filter((savedTrip) => savedTrip.workingItinerary && typeof savedTrip.workingItinerary === 'object')
+      items.sort((a, b) => {
+        const timestamp = (item) => item.updatedAt?.toMillis?.() || item.createdAt?.toMillis?.() || 0
+        return timestamp(b) - timestamp(a)
+      })
+      setSavedTripsState({ uid: user.uid, items })
+      setSavedTripsLoading(false)
+    }, (error) => {
+      console.error('Could not load saved Kerala itineraries', error)
+      setSavedTripsState({ uid: user.uid, items: [] })
+      setSavedTripsLoading(false)
+      setSavedTripsError(`Could not load saved itineraries (${error.code || 'unknown error'}).`)
+    })
+  }, [user])
 
   function toggleInterest(id) {
     setSelectedInterests((current) => (
@@ -272,6 +320,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
       version: 1,
       destinationId: 'kerala',
       tripKey: `kerala:${startDate}:${schedule.length}:${placeIds.join(',')}`,
+      savedTripId,
       startDate,
       startTime,
       days: schedule.length,
@@ -390,15 +439,95 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
       setTimeout(() => document.getElementById('kerala-itinerary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     } catch (error) {
       setGenerationError(error instanceof TypeError
-        ? 'Could not reach the Kerala planner. Make sure the API server is running.'
+        ? 'Could not reach the Kerala planner. Check your connection and try again.'
         : error.message)
     } finally {
       setIsGenerating(false)
     }
   }
 
-  function saveAndOpenItinerary() {
-    if (!draft) return
+  async function editItinerary(event) {
+    event.preventDefault()
+    setEditError('')
+    const request = editRequest.trim()
+    if (!request) {
+      setEditError('Describe the change you would like to make.')
+      return
+    }
+    if (draftNeedsRefresh) {
+      setEditError('Your favorite places changed. Rebuild the itinerary before asking AI to edit it.')
+      return
+    }
+    const itinerary = currentWorkingItinerary()
+    if (!itinerary) {
+      setEditError('This itinerary could not be validated. Please rebuild it before editing.')
+      return
+    }
+
+    setIsEditingItinerary(true)
+    try {
+      const token = await auth?.currentUser?.getIdToken()
+      if (!token) throw new Error('Log in with a verified account to edit your itinerary.')
+      const editContext = {
+        version: itinerary.version,
+        destinationId: itinerary.destinationId,
+        startDate: itinerary.startDate,
+        startTime: itinerary.startTime,
+        days: itinerary.days,
+        travelers: itinerary.travelers,
+        transport: itinerary.transport,
+        dietPreference: itinerary.dietPreference,
+        tripPreferences: itinerary.tripPreferences,
+        schedule: itinerary.schedule.map((day) => ({
+          label: day.label,
+          theme: day.theme,
+          travelNote: day.travelNote,
+          overnightArea: day.overnightArea,
+          stops: day.stops.map(({ placeId, startTime }) => ({ placeId, startTime })),
+        })),
+      }
+      const response = await fetch('/api/kerala-itinerary-edit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...(await appCheckHeaders()),
+        },
+        body: JSON.stringify({ itinerary: editContext, request }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'The AI could not update this itinerary right now.')
+
+      const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+      const nextDraft = data.itinerary.days.map((day, index) => {
+        const places = day.stops.map((stop) => placeById.get(stop.placeId))
+        if (places.some((place) => !place)) throw new Error('The updated itinerary included an unavailable place.')
+        return {
+          label: dateLabel(startDate, index),
+          theme: day.theme,
+          travelNote: day.travelNote,
+          overnightArea: day.overnightArea,
+          places,
+          stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
+        }
+      })
+      setDraft(nextDraft)
+      setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
+      setHasSavedItinerary(false)
+      setSaveError('')
+      setEditRequest('')
+      setTimeout(() => document.getElementById('kerala-itinerary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    } catch (error) {
+      setEditError(error instanceof TypeError
+        ? 'Could not reach the AI editing service. Check your connection and try again.'
+        : error.message)
+    } finally {
+      setIsEditingItinerary(false)
+    }
+  }
+
+  async function saveAndOpenItinerary() {
+    if (!draft || !user || !db || saving) return
     setSaveError('')
     if (draftNeedsRefresh) {
       setSaveError('Your favorites changed. Rebuild the itinerary to include them before saving.')
@@ -411,13 +540,43 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
       return
     }
 
+    setSaving(true)
     try {
-      writeWorkingItinerary('kerala', itinerary)
+      const trips = collection(db, 'users', user.uid, 'trips')
+      const tripRef = savedTripId ? doc(trips, savedTripId) : doc(trips)
+      const savedItinerary = normalizeWorkingItinerary({
+        ...itinerary,
+        savedTripId: tripRef.id,
+      }, keralaTripDestination)
+      if (!savedItinerary) throw new Error('The itinerary could not be validated for account storage.')
+
+      const tripData = {
+        destinationId: 'kerala',
+        placeIds: savedItinerary.placeIds,
+        startDate: savedItinerary.startDate,
+        startTime: savedItinerary.startTime,
+        days: savedItinerary.days,
+        travelers: savedItinerary.travelers,
+        transport: savedItinerary.transport,
+        dietPreference: savedItinerary.dietPreference,
+        tripPreferences: savedItinerary.tripPreferences,
+        workingItinerary: savedItinerary,
+        updatedAt: serverTimestamp(),
+      }
+      if (savedTripId) {
+        await updateDoc(tripRef, tripData)
+      } else {
+        await setDoc(tripRef, { ...tripData, createdAt: serverTimestamp() })
+      }
+
+      setSavedTripId(tripRef.id)
       setHasSavedItinerary(true)
-      window.location.hash = '#/itinerary/kerala'
+      window.location.hash = `#/itinerary/kerala?tripId=${encodeURIComponent(tripRef.id)}`
     } catch (error) {
-      console.error('Could not save Kerala itinerary', error)
-      setSaveError('Could not save this itinerary on your device. Check available browser storage and try again.')
+      console.error('Could not save Kerala itinerary to account', error)
+      setSaveError(`Could not save this itinerary to your account (${error.code || 'unknown error'}). Please try again.`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -446,8 +605,31 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
             <p className="kerala-trip-error" role="alert">{authError}</p>
           ) : !user && !authLoading && (
             <p className="kerala-trip-login-note" role="status">
-              Log in with a verified account to generate a personalized itinerary. Your plan can be saved on this device.
+              Log in with a verified account to generate a personalized itinerary and save it to your account.
             </p>
+          )}
+
+          {user && (
+            <section className="kerala-trip-saved-trips" aria-labelledby="kerala-saved-trips-heading">
+              <h2 id="kerala-saved-trips-heading">Saved itineraries</h2>
+              {savedTripsLoading ? <p role="status">Loading your saved itineraries…</p> : savedTripsError ? (
+                <p className="kerala-trip-error" role="alert">{savedTripsError}</p>
+              ) : savedTrips.length ? (
+                <ul>
+                  {savedTrips.map((trip) => (
+                    <li key={trip.id}>
+                      <span>{trip.startDate} · {trip.days} {trip.days === 1 ? 'day' : 'days'}</span>
+                      <button
+                        type="button"
+                        onClick={() => { window.location.hash = `#/itinerary/kerala?tripId=${encodeURIComponent(trip.id)}` }}
+                      >
+                        Open
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>No saved Kerala itineraries yet.</p>}
+            </section>
           )}
 
           <form className="kerala-trip-form" id="kerala-trip-form" onSubmit={createItinerary}>
@@ -634,8 +816,14 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
                   <h2>{days} days across <em>Kerala.</em></h2>
                   {aiExtra?.summary && <p>{aiExtra.summary}</p>}
                 </div>
-                <button className="kerala-trip-save" type="button" onClick={saveAndOpenItinerary} disabled={draftNeedsRefresh}>
-                  Save on this device & open trip <Arrow diagonal />
+                <button
+                  className="kerala-trip-save"
+                  type="button"
+                  onClick={saveAndOpenItinerary}
+                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh}
+                >
+                  {saveActionLabel}
+                  <Arrow diagonal />
                 </button>
               </div>
               {draftNeedsRefresh && (
@@ -644,7 +832,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
                 </p>
               )}
               {saveError && <p className="kerala-trip-error" role="alert">{saveError}</p>}
-              {hasSavedItinerary && <p className="kerala-trip-saved-note" role="status">Your latest itinerary is saved on this device.</p>}
+              {hasSavedItinerary && <p className="kerala-trip-saved-note" role="status">Your latest itinerary is saved to your account.</p>}
               {weather.source === 'loading' && (
                 <p className="kerala-trip-weather-note" role="status">Checking forecasts for your trip dates and regions…</p>
               )}
@@ -670,6 +858,42 @@ export default function KeralaTripPlanner({ initialRegionIds = [] }) {
                 onEditPlaces={() => document.getElementById('kerala-trip-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                 onOpenPlace={setDetailPlace}
               />
+              <section className="kerala-trip-ai-edit" aria-labelledby="kerala-trip-ai-edit-heading">
+                <div>
+                  <p className="kerala-trip-eyebrow">MAKE IT YOURS</p>
+                  <h3 id="kerala-trip-ai-edit-heading">Want to change a day?</h3>
+                  <p>Tell the AI what you’d like to change. It will keep the rest of your plan and must-visit places intact where possible.</p>
+                </div>
+                <form onSubmit={editItinerary}>
+                  <label htmlFor="kerala-trip-edit-request">Your change request</label>
+                  <textarea
+                    id="kerala-trip-edit-request"
+                    value={editRequest}
+                    onChange={(event) => setEditRequest(event.target.value)}
+                    maxLength={1000}
+                    placeholder="For example: On day 5, replace sightseeing with travel to Kochi airport for my flight home. I’ll add my flight time later."
+                    required
+                    disabled={isEditingItinerary || draftNeedsRefresh}
+                  />
+                  <button type="submit" disabled={!user || authLoading || isEditingItinerary || draftNeedsRefresh || !editRequest.trim()}>
+                    {isEditingItinerary ? 'Updating your itinerary…' : 'Ask AI to update my itinerary'}
+                  </button>
+                </form>
+                {draftNeedsRefresh && <p className="kerala-trip-error" role="alert">Rebuild this itinerary to include your latest favorite places before editing.</p>}
+                {editError && <p className="kerala-trip-error" role="alert">{editError}</p>}
+              </section>
+              <div className="kerala-trip-result-footer">
+                <button
+                  className="kerala-trip-save"
+                  type="button"
+                  onClick={saveAndOpenItinerary}
+                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh}
+                >
+                  {saveActionLabel}
+                  <Arrow diagonal />
+                </button>
+                {saveError && <p className="kerala-trip-error" role="alert">{saveError}</p>}
+              </div>
             </section>
           )}
         </div>

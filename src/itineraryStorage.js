@@ -119,6 +119,14 @@ export function normalizeWorkingItinerary(value, destination) {
   }
 }
 
+export function restoreSavedItinerary(value, tripId, destination) {
+  if (!value || typeof value !== 'object' || value.destinationId !== destination.id ||
+    typeof tripId !== 'string' || !tripId || !value.workingItinerary ||
+    typeof value.workingItinerary !== 'object' || Array.isArray(value.workingItinerary)) return null
+
+  return normalizeWorkingItinerary({ ...value.workingItinerary, savedTripId: tripId }, destination)
+}
+
 export function workingItineraryStorageKey(destinationId) {
   return `traveldiy:working-itinerary:${destinationId}`
 }

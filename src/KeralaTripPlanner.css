@@ -76,6 +76,54 @@
   line-height: 1.55;
 }
 
+.kerala-trip-saved-trips {
+  margin: 0 0 24px;
+  padding: 18px 20px;
+  border: 1px solid #e5dfd3;
+  border-radius: 16px;
+  background: #fffefa;
+}
+
+.kerala-trip-saved-trips h2 {
+  margin: 0;
+  color: #1d3d2c;
+  font-size: 16px;
+}
+
+.kerala-trip-saved-trips > p {
+  margin: 10px 0 0;
+  color: #607066;
+  font-size: 12px;
+}
+
+.kerala-trip-saved-trips ul {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kerala-trip-saved-trips li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #405649;
+  font-size: 12px;
+}
+
+.kerala-trip-saved-trips button {
+  border: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #edf4ec;
+  color: #315d3d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .kerala-trip-form {
   padding: 8px 26px 24px;
   border: 1px solid #e5dfd3;
@@ -536,6 +584,91 @@
   background: #244a30;
 }
 
+.kerala-trip-result-footer {
+  margin-top: 24px;
+}
+
+.kerala-trip-ai-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 20px 32px;
+  margin-top: 28px;
+  padding: 24px;
+  border: 1px solid #e5dfd3;
+  border-radius: 16px;
+  background: #fffefa;
+}
+
+.kerala-trip-ai-edit h3 {
+  margin: 0;
+  color: #1d3d2c;
+  font-size: 22px;
+}
+
+.kerala-trip-ai-edit > div > p:last-child {
+  margin: 8px 0 0;
+  color: #607066;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.kerala-trip-ai-edit form {
+  display: grid;
+  gap: 10px;
+}
+
+.kerala-trip-ai-edit label {
+  color: #294536;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kerala-trip-ai-edit textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid #d9d4c8;
+  border-radius: 10px;
+  background: #fff;
+  color: #23372a;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.kerala-trip-ai-edit textarea:focus {
+  border-color: #54875f;
+  outline: 2px solid #54875f33;
+}
+
+.kerala-trip-ai-edit form button {
+  justify-self: start;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #315d3d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kerala-trip-ai-edit form button:hover:not(:disabled) {
+  background: #244a30;
+}
+
+.kerala-trip-ai-edit form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.kerala-trip-ai-edit > .kerala-trip-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .kerala-trip-saved-note {
   margin: 0 0 16px;
 }
@@ -631,6 +764,11 @@
   .kerala-trip-result-heading {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .kerala-trip-ai-edit {
+    grid-template-columns: 1fr;
+    padding: 20px;
   }
 
   .kerala-trip-save {

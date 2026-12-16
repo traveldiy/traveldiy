@@ -42,8 +42,11 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .site-header .logo { color: var(--travel-ink); font-family: 'DM Serif Display', Georgia, serif; font-size: 25px; letter-spacing: -.5px; }
 .site-header .logo-mark { border: 1px solid #a35436; color: #fffaf1; background: var(--travel-rust); }
 .site-header .logo-dot { color: var(--travel-rust); }
-.site-header .nav-links { border-color: var(--travel-line); color: var(--travel-brown); background: #fffaf1d9; }
+.site-header .nav-links { border-color: var(--travel-line); color: var(--travel-brown); background: var(--travel-paper); }
 .site-header .nav-links a:hover { color: var(--travel-rust); background: #ebdcc5; }
+.site-header .nav-links a[aria-current="page"] { color: #fffaf1; background: var(--travel-rust); }
+.site-header .nav-menu-toggle { border-color: var(--travel-line); color: var(--travel-brown); background: var(--travel-paper); }
+.site-header .nav-menu-toggle:hover { background: var(--travel-paper-deep); }
 .site-header .nav-cta { border-color: var(--travel-rust); color: #fffaf1; background: var(--travel-rust); }
 .site-header .nav-cta span { color: var(--travel-rust); background: var(--travel-paper); }
 .site-header .nav-cta:hover { color: white; background: #85412b; }
@@ -431,9 +434,7 @@ footer .logo-dot, .footer-inner > span { color: var(--travel-rust); }
 
 @media (max-width: 800px) {
   .site-header { height: 72px; }
-  .site-header--planner .nav-links { top: 72px; border-bottom: 1px solid var(--travel-line); background: #f8f1e7f5; }
-  .site-header--planner .nav-links a { border-color: var(--travel-line); color: var(--travel-brown); background: var(--travel-paper); }
-  .site-header--planner .nav-links a:hover { color: var(--travel-rust); background: var(--travel-paper-deep); }
+
   .hero { min-height: 0; }
   .hero::before { background: linear-gradient(180deg, #f4ecdfb8 0%, #f4ecdf80 44%, #f4ecdf2e 100%); }
   .hero-copy { padding-top: 55px; }

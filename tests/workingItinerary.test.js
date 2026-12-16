@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { destinations, keralaTripDestination } from '../src/destinations.js'
-import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
+import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, restoreSavedItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
 
 const destination = destinations.find((item) => item.id === 'kochi')
 
@@ -51,6 +51,21 @@ test('validates working itinerary places and retains only valid completion progr
   assert.equal(normalized.schedule[0].stops[0].placeId, 'chinese-fishing-nets')
   assert.equal('budget' in normalized, false)
   assert.equal('currency' in normalized, false)
+})
+
+test('restores a saved account itinerary using its Firestore ID', () => {
+  const savedItinerary = trip({ destinationId: 'kerala' })
+  const restored = restoreSavedItinerary({
+    destinationId: 'kerala',
+    workingItinerary: savedItinerary,
+  }, 'firestore-trip-id', keralaTripDestination)
+
+  assert.equal(restored.savedTripId, 'firestore-trip-id')
+  assert.equal(restored.schedule[0].stops[0].placeId, 'chinese-fishing-nets')
+  assert.equal(restoreSavedItinerary({
+    destinationId: 'kochi',
+    workingItinerary: savedItinerary,
+  }, 'firestore-trip-id', keralaTripDestination), null)
 })
 
 test('rejects duplicate or unknown itinerary stops', () => {

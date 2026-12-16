@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import Account from './Account'
 import { Star, Arrow } from './Icons'
 import { useAuth } from './AuthContext'
@@ -12,21 +13,39 @@ function Logo() {
   )
 }
 
-export default function SiteHeader({ isPlanner = false, workingItineraryHref, onGetWorkingItinerary }) {
+export default function SiteHeader({ isPlanner = false, isMyTrips = false, workingItineraryHref, onGetWorkingItinerary }) {
   const { user } = useAuth()
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  function navigateToSection(event, section) {
+    if (isPlanner) scrollToSection(event, section)
+    setMobileMenuOpen(false)
+  }
+
   return (
     <header className={`site-header${isPlanner ? ' site-header--planner' : ''}`}>
       <div className="nav-wrap">
         <Logo />
-        <nav className="nav-links" aria-label="Main navigation">
-          {isPlanner && <a href="#stay-choice" onClick={(event) => scrollToSection(event, 'stay-choice')}>Stays</a>}
-          <a href={isPlanner ? '#places' : '/#destinations'} onClick={isPlanner ? (event) => scrollToSection(event, 'places') : undefined}>Destinations</a>
-          <a href={isPlanner ? '#trip-planner' : '/#how-it-works'} onClick={isPlanner ? (event) => scrollToSection(event, 'trip-planner') : undefined}>How it works</a>
+        <nav id="site-navigation" className={`nav-links${mobileMenuOpen ? ' is-open' : ''}`} aria-label="Main navigation">
+          {isPlanner && <a href="#stay-choice" onClick={(event) => navigateToSection(event, 'stay-choice')}>Stays</a>}
+          <a
+            href={isPlanner ? '#places' : '/#destinations'}
+            onClick={(event) => navigateToSection(event, 'places')}
+          >
+            Destinations
+          </a>
+          <a
+            href={isPlanner ? '#trip-planner' : '/#how-it-works'}
+            onClick={(event) => navigateToSection(event, 'trip-planner')}
+          >
+            How it works
+          </a>
           {workingItineraryHref && onGetWorkingItinerary && (
             <a
               href={workingItineraryHref}
               onClick={(event) => {
                 event.preventDefault()
+                setMobileMenuOpen(false)
                 onGetWorkingItinerary()
               }}
             >
@@ -35,21 +54,33 @@ export default function SiteHeader({ isPlanner = false, workingItineraryHref, on
           )}
           {user && (
             <a
-              href={isPlanner ? '#saved-trips' : '/#/plan/kochi'}
-              onClick={isPlanner ? (event) => scrollToSection(event, 'saved-trips') : undefined}
+              href="/#/my-trips"
+              aria-current={isMyTrips ? 'page' : undefined}
+              onClick={() => setMobileMenuOpen(false)}
             >
-              Saved trips
+              My trips
             </a>
           )}
         </nav>
         <a
           className="nav-cta"
           href={isPlanner ? '#trip-planner' : '/#destinations'}
-          onClick={isPlanner ? (event) => scrollToSection(event, 'trip-planner') : undefined}
+          onClick={(event) => navigateToSection(event, 'trip-planner')}
         >
           {isPlanner ? 'Plan this trip' : 'Start exploring'} <Arrow />
         </a>
         <Account />
+        <button
+          className="nav-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-controls="site-navigation"
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
+        >
+          <span className="nav-menu-icon" aria-hidden="true"><span /><span /><span /></span>
+          <span>{mobileMenuOpen ? 'Close' : 'Menu'}</span>
+        </button>
       </div>
     </header>
   )

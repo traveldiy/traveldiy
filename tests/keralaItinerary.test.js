@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { keralaTripDestination } from '../src/destinations.js'
 import { keralaInterests, keralaPlanningAreas } from '../src/keralaPlaces.js'
-import { buildKeralaPrompt, keralaItinerarySchema, validateKeralaItinerary } from '../server/itinerary.js'
-import { parseKeralaPlanRequest } from '../server/keralaPlan.js'
+import { buildKeralaEditPrompt, buildKeralaPrompt, keralaItinerarySchema, validateKeralaItinerary } from '../server/itinerary.js'
+import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from '../server/keralaPlan.js'
 
 const places = [
   'fort-kochi-beach',
@@ -117,6 +117,40 @@ test('Kerala itinerary validator rejects empty days, duplicate or unknown stops,
   ]), validationInput), null)
 })
 
+test('Kerala itinerary editor accepts an explained airport transfer day without inventing a stop', () => {
+  const transferItinerary = {
+    ...itinerary,
+    days: [
+      itinerary.days[0],
+      itinerary.days[1],
+      day('', []),
+    ].map((item, index) => index === 2 ? {
+      ...item,
+      theme: 'Departure',
+      travelNote: 'Travel to Cochin International Airport for the flight home; confirm flight and transfer times.',
+    } : item),
+  }
+  const result = validateKeralaItinerary(transferItinerary, {
+    ...validationInput,
+    days: 3,
+    minStopsPerDay: 0,
+    allowEmptyDays: true,
+  })
+
+  assert.ok(result)
+  assert.equal(result.days[2].stops.length, 0)
+  assert.equal(result.days[2].overnightArea, '')
+  assert.equal(validateKeralaItinerary({
+    ...transferItinerary,
+    days: [...transferItinerary.days.slice(0, 2), day('', [])],
+  }, {
+    ...validationInput,
+    days: 3,
+    minStopsPerDay: 0,
+    allowEmptyDays: true,
+  }), null)
+})
+
 test('Kerala plan request validates dates and areas and retains arrival and departure places', () => {
   const request = {
     days: 5,
@@ -156,6 +190,52 @@ test('Kerala plan request validates dates and areas and retains arrival and depa
       .filter((place) => place.regionId === 'kochi')
       .slice(0, 5)
       .map((place) => place.id),
+  }), (error) => error.status === 400)
+})
+
+test('Kerala itinerary edit request validates and keeps the existing itinerary context', () => {
+  const currentItinerary = {
+    version: 1,
+    destinationId: 'kerala',
+    startDate: '2032-02-29',
+    startTime: '09:00',
+    days: 3,
+    travelers: 2,
+    transport: 'DRIVE',
+    dietPreference: 'ANY',
+    tripPreferences: {
+      interests: ['beaches'],
+      requiredRegionIds: ['kochi', 'varkala'],
+      mustVisitPlaceIds: ['varkala-cliff'],
+      pace: 'balanced',
+      startArea: 'kochi',
+      endArea: 'trivandrum',
+    },
+    schedule: [
+      { label: 'Day 1', theme: 'Kochi', travelNote: '', overnightArea: 'Kochi', stops: [stop('fort-kochi-beach'), stop('chinese-fishing-nets')] },
+      { label: 'Day 2', theme: 'Varkala', travelNote: '', overnightArea: 'Varkala', stops: [stop('varkala-cliff'), stop('varkala-beach')] },
+      { label: 'Day 3', theme: 'Departure', travelNote: 'Travel to Cochin International Airport for the flight home.', overnightArea: '', stops: [] },
+    ],
+  }
+  const parsed = parseKeralaItineraryEditRequest({
+    request: 'Make day 3 an airport departure day.',
+    itinerary: currentItinerary,
+  })
+
+  assert.equal(parsed.itinerary.days, 3)
+  assert.equal(parsed.itinerary.schedule[2].stops.length, 0)
+  assert.match(buildKeralaEditPrompt(parsed), /airport or flight departure/)
+  assert.match(buildKeralaEditPrompt(parsed), /Make day 3 an airport departure day/)
+  assert.throws(() => parseKeralaItineraryEditRequest({
+    request: 'Make day 3 an airport departure day.',
+    itinerary: {
+      ...currentItinerary,
+      schedule: [...currentItinerary.schedule.slice(0, 2), { ...currentItinerary.schedule[2], travelNote: '' }],
+    },
+  }), (error) => error.status === 400)
+  assert.throws(() => parseKeralaItineraryEditRequest({
+    request: 'x'.repeat(1001),
+    itinerary: currentItinerary,
   }), (error) => error.status === 400)
 })
 

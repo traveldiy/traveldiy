@@ -80,3 +80,120 @@ export function parseKeralaPlanRequest(body) {
     requiredRegionIds,
   }
 }
+
+export function parseKeralaItineraryEditRequest(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(400, 'Request body must be a JSON object.')
+  }
+  const request = typeof body.request === 'string' ? body.request.trim() : ''
+  if (!request || request.length > 1000) throw new ApiError(400, 'Describe the itinerary change in 1,000 characters or fewer.')
+
+  const raw = body.itinerary
+  const days = Number(raw?.days)
+  const travelers = Number(raw?.travelers)
+  const parsedStartDate = /^\d{4}-\d{2}-\d{2}$/.test(raw?.startDate || '')
+    ? new Date(`${raw.startDate}T00:00:00.000Z`)
+    : null
+  if (raw?.version !== 1 || raw.destinationId !== 'kerala' ||
+    !Number.isInteger(days) || days < 1 || days > 14 ||
+    !Array.isArray(raw.schedule) || raw.schedule.length !== days ||
+    !parsedStartDate || Number.isNaN(parsedStartDate.getTime()) || parsedStartDate.toISOString().slice(0, 10) !== raw.startDate ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.startTime) ||
+    !Number.isInteger(travelers) || travelers < 1 || travelers > 30 ||
+    !['DRIVE', 'TRANSIT'].includes(raw.transport) ||
+    !['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'].includes(raw.dietPreference)) {
+    throw new ApiError(400, 'The current itinerary is not valid. Rebuild it and try again.')
+  }
+
+  const areaIds = new Set(keralaPlanningAreas.map((area) => area.id))
+  const areaNames = new Set(keralaPlanningAreas.map((area) => area.name))
+  const interestIds = new Set(keralaInterests.map((interest) => interest.id))
+  const placesById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+  const preferences = raw.tripPreferences && typeof raw.tripPreferences === 'object'
+    ? raw.tripPreferences
+    : {}
+  const requiredRegionIds = Array.isArray(preferences.requiredRegionIds)
+    ? [...new Set(preferences.requiredRegionIds)]
+    : []
+  const mustVisitPlaceIds = Array.isArray(preferences.mustVisitPlaceIds)
+    ? [...new Set(preferences.mustVisitPlaceIds)]
+    : []
+  const interests = Array.isArray(preferences.interests) ? [...new Set(preferences.interests)] : []
+  const startArea = preferences.startArea
+  const endArea = preferences.endArea
+  if (requiredRegionIds.length > days || requiredRegionIds.some((id) => !areaIds.has(id)) ||
+    interests.some((id) => !interestIds.has(id)) ||
+    mustVisitPlaceIds.some((id) => {
+      const place = placesById.get(id)
+      return !place || !requiredRegionIds.includes(place.regionId)
+    }) ||
+    mustVisitPlaceIds.length > days * 4 ||
+    !areaIds.has(startArea) || !areaIds.has(endArea) ||
+    !['relaxed', 'balanced', 'packed'].includes(preferences.pace)) {
+    throw new ApiError(400, 'The current itinerary preferences are not valid. Rebuild it and try again.')
+  }
+
+  const seenPlaceIds = new Set()
+  const schedule = raw.schedule.map((day) => {
+    if (!day || !Array.isArray(day.stops) || day.stops.length > 4 ||
+      typeof day.theme !== 'string' || !day.theme.trim() ||
+      typeof day.travelNote !== 'string' || day.travelNote.length > 240 ||
+      typeof day.overnightArea !== 'string') {
+      throw new ApiError(400, 'The current itinerary contains an invalid day. Rebuild it and try again.')
+    }
+    if (day.overnightArea && !areaNames.has(day.overnightArea)) {
+      throw new ApiError(400, 'The current itinerary contains an invalid overnight area. Rebuild it and try again.')
+    }
+    if (!day.stops.length && !day.travelNote.trim()) {
+      throw new ApiError(400, 'A transfer-only day needs a travel note before it can be edited.')
+    }
+    if (day.stops.length && !areaNames.has(day.overnightArea)) {
+      throw new ApiError(400, 'The current itinerary contains an invalid overnight area. Rebuild it and try again.')
+    }
+
+    return {
+      label: typeof day.label === 'string' ? day.label.slice(0, 120) : '',
+      theme: day.theme.slice(0, 120),
+      travelNote: day.travelNote,
+      overnightArea: day.overnightArea,
+      stops: day.stops.map((stop) => {
+        const place = placesById.get(stop?.placeId)
+        if (!place || seenPlaceIds.has(place.id) ||
+          (stop.startTime !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.startTime))) {
+          throw new ApiError(400, 'The current itinerary contains an invalid or repeated place. Rebuild it and try again.')
+        }
+        seenPlaceIds.add(place.id)
+        return {
+          placeId: place.id,
+          startTime: stop.startTime,
+          tip: typeof stop.tip === 'string' ? stop.tip.slice(0, 240) : '',
+        }
+      }),
+    }
+  })
+
+  if (!seenPlaceIds.size || mustVisitPlaceIds.some((id) => !seenPlaceIds.has(id))) {
+    throw new ApiError(400, 'The current itinerary is missing selected places. Rebuild it and try again.')
+  }
+
+  return {
+    request,
+    itinerary: {
+      startDate: raw.startDate,
+      startTime: raw.startTime,
+      days,
+      travelers,
+      transport: raw.transport,
+      dietPreference: raw.dietPreference,
+      schedule,
+      tripPreferences: {
+        interests,
+        requiredRegionIds,
+        mustVisitPlaceIds,
+        pace: preferences.pace,
+        startArea,
+        endArea,
+      },
+    },
+  }
+}

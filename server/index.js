@@ -1,11 +1,11 @@
 import { placePhotos } from './photos.js'
 import { createServer } from 'node:http'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
-import { destinations } from '../src/destinations.js'
+import { destinations, keralaTripDestination } from '../src/destinations.js'
 import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
-import { buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
+import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
-import { parseKeralaPlanRequest } from './keralaPlan.js'
+import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -208,6 +208,28 @@ async function handleKeralaPlan(request, response) {
   send(response, 200, { itinerary, model: MODEL }, request)
 }
 
+async function handleKeralaItineraryEdit(request, response) {
+  if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
+  const uid = await authenticate(request)
+  const input = parseKeralaItineraryEditRequest(await readJson(request))
+  checkRateLimit(uid)
+  const raw = await callOpenAI(buildKeralaEditPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary_edit')
+  const itinerary = validateKeralaItinerary(raw, {
+    places: keralaTripDestination.places,
+    days: input.itinerary.days,
+    requiredRegionIds: input.itinerary.tripPreferences.requiredRegionIds,
+    mustVisitPlaceIds: input.itinerary.tripPreferences.mustVisitPlaceIds,
+    minStopsPerDay: 0,
+    startAreaId: input.itinerary.tripPreferences.startArea,
+    endAreaId: input.itinerary.tripPreferences.endArea,
+    allowEmptyDays: true,
+  })
+  if (!itinerary) {
+    throw new HttpError(502, 'The AI could not apply that change while keeping your itinerary valid. Try a more specific request.')
+  }
+  send(response, 200, { itinerary, model: MODEL }, request)
+}
+
 const lookupRoutes = {
   '/api/stays/recommend': recommendStays,
   '/api/stays/lookup': lookupStay,
@@ -279,6 +301,8 @@ export async function handler(request, response) {
       await handlePlan(request, response)
     } else if (request.method === 'POST' && pathname === '/api/kerala-plan') {
       await handleKeralaPlan(request, response)
+    } else if (request.method === 'POST' && pathname === '/api/kerala-itinerary-edit') {
+      await handleKeralaItineraryEdit(request, response)
     } else if (request.method === 'POST' && lookupRoutes[pathname]) {
       await handleLookup(request, response, lookupRoutes[pathname])
     } else {

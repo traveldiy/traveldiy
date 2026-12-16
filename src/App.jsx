@@ -9,6 +9,7 @@ import { keralaPlanningAreas } from './keralaPlaces'
 import SiteHeader from './SiteHeader'
 import SiteFooter from './SiteFooter'
 import WorkingItinerary from './WorkingItinerary.jsx'
+import MyTrips from './MyTrips'
 import './App.css'
 
 function SectionSparkles() {
@@ -108,14 +109,21 @@ function App() {
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
-  const destination = destinations.find((place) => hash === `#/plan/${place.id}`)
-  const workingDestinationId = hash.match(/^#\/itinerary\/([^/?#]+)$/)?.[1]
+  const plannerMatch = hash.match(/^#\/plan\/([^/?#]+)(?:\?([^#]*))?$/)
+  const plannerDestinationId = plannerMatch?.[1]
+  const plannerSavedTripId = new URLSearchParams(plannerMatch?.[2] || '').get('tripId')
+  const destination = destinations.find((place) => place.id === plannerDestinationId)
+  const workingMatch = hash.match(/^#\/itinerary\/([^/?#]+)(?:\?([^#]*))?$/)
+  const workingDestinationId = workingMatch?.[1]
+  const workingSavedTripId = new URLSearchParams(workingMatch?.[2] || '').get('tripId')
   const workingDestination = destinations.find((place) => place.id === workingDestinationId)
   const keralaTripMatch = hash.match(/^#\/kerala-trip(?:\?([^#]*))?$/)
   const keralaMapMatch = hash.match(/^#\/kerala(?:\?([^#]*))?$/)
   const keralaPlanMatch = hash.match(/^#\/plan\/kerala(?:\?([^#]*))?$/)
   const keralaAreaMatch = hash.match(/^#\/kerala-area\/([^/?#]+)(?:\?([^#]*))?$/)
+  const myTripsMatch = hash === '#/my-trips'
 
+  if (myTripsMatch) return <MyTrips key="my-trips" />
   if (keralaAreaMatch) {
     const areaId = keralaAreaMatch[1]
     const destination = keralaAreaDestination(areaId)
@@ -140,10 +148,20 @@ function App() {
     return <KeralaMap key={hash} initialRegionIds={getKeralaRegionIds(keralaMapMatch[1])} />
   }
   if (workingDestination) {
-    return <WorkingItinerary key={workingDestination.id} destination={workingDestination} />
+    return <WorkingItinerary
+      key={`${workingDestination.id}:${workingSavedTripId || 'device'}`}
+      destination={workingDestination}
+      savedTripId={workingSavedTripId}
+    />
   }
   if (destination) {
-    return <DestinationPlanner key={destination.id} destination={destination} />
+    return (
+      <DestinationPlanner
+        key={`${destination.id}:${plannerSavedTripId || 'new'}`}
+        destination={destination}
+        initialSavedTripId={plannerSavedTripId}
+      />
+    )
   }
 
   return (
