@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { keralaTripDestination } from '../src/destinations.js'
 import { keralaInterests, keralaPlanningAreas } from '../src/keralaPlaces.js'
-import { buildKeralaEditPrompt, buildKeralaPrompt, keralaItinerarySchema, validateKeralaItinerary } from '../server/itinerary.js'
+import { buildKeralaEditPrompt, buildKeralaPrompt, keralaItinerarySchema, keralaPlanResponseSchema, validateKeralaItinerary } from '../server/itinerary.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from '../server/keralaPlan.js'
 
 const places = [
@@ -42,6 +42,8 @@ test('Kerala itinerary schema requires day themes, travel notes, overnight areas
   assert.equal(keralaItinerarySchema.type, 'object')
   assert.deepEqual(keralaItinerarySchema.required, ['summary', 'days', 'tips'])
   assert.equal(keralaItinerarySchema.additionalProperties, false)
+  assert.deepEqual(keralaPlanResponseSchema.required, ['summary', 'days', 'tips', 'viability', 'viabilityReason'])
+  assert.deepEqual(keralaPlanResponseSchema.properties.viability.enum, ['viable', 'not_viable'])
   assert.deepEqual(
     keralaItinerarySchema.properties.days.items.required,
     ['theme', 'travelNote', 'overnightArea', 'stops'],
@@ -67,14 +69,46 @@ test('Kerala prompt carries day count, interest, route, and must-visit context',
   })
 
   assert.match(prompt, /complete 2-day itinerary across Kerala/)
+  assert.match(prompt, /NON-NEGOTIABLE OUTPUT CONTRACT/)
+  assert.match(prompt, /FEASIBILITY GATE/)
+  assert.match(prompt, /Return viability "not_viable"/)
+  assert.match(prompt, /If feasible, return viability "viable" and an empty viabilityReason/)
+  assert.match(prompt, /Return exactly 2 day objects/)
   assert.match(prompt, /scenic views, beaches and coast/)
-  assert.match(prompt, /Must include at least one place in each of: kochi, varkala/)
+  assert.match(prompt, /Must include at least one place in each required area: Kochi \(kochi\), Varkala \(varkala\)/)
   assert.match(prompt, /Must include these exact places: Varkala Cliff \(varkala-cliff\)/)
   assert.match(prompt, /Include at least one stop in Kochi on Day 1/)
   assert.match(prompt, /at least one stop in Trivandrum on Day 2/)
   assert.match(prompt, /Trip start date: 2032-02-29/)
   assert.match(prompt, /Do not invent exact drive times/)
   for (const place of places) assert.ok(prompt.includes(place.id))
+})
+
+test('Kerala prompt keeps exact trip length binding when no must-visit places are selected', () => {
+  const promptInput = {
+    places,
+    days: 5,
+    travelers: 2,
+    transport: 'DRIVE',
+    dietPreference: 'ANY',
+    startDate: '2032-02-29',
+    startTime: '09:00',
+    interests: ['scenic', 'beaches'],
+    pace: 'balanced',
+    startArea: 'Kochi',
+    endArea: 'Trivandrum',
+    requiredRegionIds: [],
+    mustVisitPlaceIds: [],
+    minStopsPerDay: 1,
+  }
+  const prompt = buildKeralaPrompt(promptInput)
+  const retryPrompt = buildKeralaPrompt(promptInput, { retry: true })
+
+  assert.match(prompt, /Return exactly 5 day objects/)
+  assert.match(prompt, /No individual place is mandatory/)
+  assert.match(prompt, /do not treat an empty must-visit list as a missing requirement/)
+  assert.match(retryPrompt, /previous draft failed server-side validation/i)
+  assert.match(retryPrompt, /exact day count, daily stop count, known place IDs, area requirements, overnight base names, or valid times/)
 })
 
 test('Kerala itinerary validator accepts distinct stops across required areas', () => {
@@ -180,6 +214,11 @@ test('Kerala plan request validates dates and areas and retains arrival and depa
   assert.throws(() => parseKeralaPlanRequest({ ...request, mustVisitPlaceIds: ['not-a-place'] }), (error) => error.status === 400)
   assert.throws(() => parseKeralaPlanRequest({
     ...request,
+    days: 1,
+    requiredRegionIds: ['kochi', 'varkala'],
+  }), (error) => error.status === 422 && /not viable/.test(error.message))
+  assert.throws(() => parseKeralaPlanRequest({
+    ...request,
     requiredRegionIds: [],
   }), (error) => error.status === 400)
   assert.throws(() => parseKeralaPlanRequest({
@@ -190,7 +229,7 @@ test('Kerala plan request validates dates and areas and retains arrival and depa
       .filter((place) => place.regionId === 'kochi')
       .slice(0, 5)
       .map((place) => place.id),
-  }), (error) => error.status === 400)
+  }), (error) => error.status === 422 && /not viable/.test(error.message))
 })
 
 test('Kerala itinerary edit request validates and keeps the existing itinerary context', () => {

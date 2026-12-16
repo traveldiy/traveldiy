@@ -382,7 +382,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
       return
     }
     if (requiredRegionIds.length > dayCount) {
-      setGenerationError('Choose fewer must-visit areas or add more days so the route can stay realistic.')
+      setGenerationError(`This plan is not viable for ${dayCount} day${dayCount === 1 ? '' : 's'} because each must-visit area needs at least one day. Add days or choose fewer must-visit areas.`)
       return
     }
     if (mustVisitPlaceIds.length > dayCount * 4) {

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations, keralaTripDestination } from '../src/destinations.js'
 import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
-import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
+import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, keralaPlanResponseSchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
 
@@ -130,7 +130,7 @@ function parseRequest(body) {
   return { destination, stay, placeIds, days, travelers, transport: body.transport, dietPreference: body.dietPreference, startTime: body.startTime }
 }
 
-async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel_itinerary') {
+async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel_itinerary', timeoutMs = 45_000) {
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
@@ -149,7 +149,7 @@ async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel
         },
       },
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   let data
   try {
@@ -195,15 +195,40 @@ async function handlePlan(request, response) {
   send(response, 200, { itinerary, model: MODEL }, request)
 }
 
+function rejectNonViableKeralaPlan(raw, days) {
+  if (raw?.viability !== 'not_viable') return
+  const reason = typeof raw.viabilityReason === 'string' ? raw.viabilityReason.trim().slice(0, 400) : ''
+  throw new HttpError(
+    422,
+    `This plan is not viable for ${days} day${days === 1 ? '' : 's'}${reason ? `: ${reason}` : ' because the selected must-visit areas cannot be covered realistically.'} Add days or choose fewer must-visit areas.`,
+  )
+}
+
 async function handleKeralaPlan(request, response) {
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseKeralaPlanRequest(await readJson(request))
   checkRateLimit(uid)
-  const raw = await callOpenAI(buildKeralaPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary')
-  const itinerary = validateKeralaItinerary(raw, input)
+  const startedAt = Date.now()
+  let raw = await callOpenAI(buildKeralaPrompt(input), keralaPlanResponseSchema, 'kerala_trip_itinerary')
+  rejectNonViableKeralaPlan(raw, input.days)
+  let itinerary = validateKeralaItinerary(raw, input)
   if (!itinerary) {
-    throw new HttpError(502, 'The AI plan did not fit the selected trip length and places. Please adjust your preferences and try again.')
+    console.warn('Kerala itinerary failed validation; retrying with explicit constraint reminders.')
+    const remainingMs = 52_000 - (Date.now() - startedAt)
+    if (remainingMs >= 5_000) {
+      raw = await callOpenAI(
+        buildKeralaPrompt(input, { retry: true }),
+        keralaPlanResponseSchema,
+        'kerala_trip_itinerary',
+        remainingMs,
+      )
+      rejectNonViableKeralaPlan(raw, input.days)
+      itinerary = validateKeralaItinerary(raw, input)
+    }
+  }
+  if (!itinerary) {
+    throw new HttpError(502, `The AI could not produce a valid ${input.days}-day plan using your selected places and area requirements. Please try again or adjust your preferences.`)
   }
   send(response, 200, { itinerary, model: MODEL }, request)
 }

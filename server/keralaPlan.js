@@ -30,14 +30,20 @@ export function parseKeralaPlanRequest(body) {
   if (!interests.length || interests.some((interest) => !interestIds.has(interest))) {
     throw new ApiError(400, 'Choose at least one valid trip interest.')
   }
-  if (requiredRegionIds.length > days || requiredRegionIds.some((id) => !areaIds.has(id))) {
-    throw new ApiError(400, 'Choose valid must-visit areas and allow at least one day per area.')
+  if (requiredRegionIds.some((id) => !areaIds.has(id))) {
+    throw new ApiError(400, 'Choose valid must-visit areas.')
   }
-  if (mustVisitPlaceIds.length > days * 4 || mustVisitPlaceIds.some((id) => {
+  if (requiredRegionIds.length > days) {
+    throw new ApiError(422, `This plan is not viable for ${days} day${days === 1 ? '' : 's'} because ${requiredRegionIds.length} must-visit areas require at least one day each. Add days or choose fewer must-visit areas.`)
+  }
+  if (mustVisitPlaceIds.some((id) => {
     const place = placesById.get(id)
     return !place || !requiredRegionIds.includes(place.regionId)
   })) {
-    throw new ApiError(400, 'Choose valid must-visit places from your selected areas and allow enough time for them.')
+    throw new ApiError(400, 'Choose valid must-visit places from your selected areas.')
+  }
+  if (mustVisitPlaceIds.length > days * 4) {
+    throw new ApiError(422, `This plan is not viable for ${days} day${days === 1 ? '' : 's'} because ${mustVisitPlaceIds.length} must-visit places exceed the daily stop limit. Add days or choose fewer must-visit places.`)
   }
   if (!areaIds.has(body.startArea) || !areaIds.has(body.endArea)) {
     throw new ApiError(400, 'Choose valid arrival and departure areas.')

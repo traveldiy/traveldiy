@@ -91,6 +91,16 @@ export const keralaItinerarySchema = {
   additionalProperties: false,
 }
 
+export const keralaPlanResponseSchema = {
+  ...keralaItinerarySchema,
+  properties: {
+    ...keralaItinerarySchema.properties,
+    viability: { type: 'string', enum: ['viable', 'not_viable'] },
+    viabilityReason: { type: 'string' },
+  },
+  required: [...keralaItinerarySchema.required, 'viability', 'viabilityReason'],
+}
+
 export function buildPrompt({ destination, stay, placeIds, days, travelers, transport, dietPreference, startTime }) {
   const places = destination.places
     .filter((place) => placeIds.includes(place.id))
@@ -131,12 +141,13 @@ export function buildKeralaPrompt({
   requiredRegionIds,
   mustVisitPlaceIds = [],
   minStopsPerDay,
-}) {
+}, { retry = false } = {}) {
   const placeContext = places.map((place) => (
     `- id: ${place.id} | ${place.name} | area: ${place.group} (${place.regionId}) | ${place.category} | typical visit ${place.duration} | coordinates ${place.lat}, ${place.lng} | interests: ${place.interests.join(', ')} | context: ${place.description || 'No additional context.'}`
   )).join('\n')
+  const areasById = new Map(keralaPlanningAreas.map((area) => [area.id, area.name]))
   const requiredAreas = requiredRegionIds.length
-    ? `Must include at least one place in each of: ${requiredRegionIds.join(', ')}.`
+    ? `Must include at least one place in each required area: ${requiredRegionIds.map((id) => `${areasById.get(id)} (${id})`).join(', ')}.`
     : 'No specific area is mandatory; choose the route that best fits the trip.'
   const placesById = new Map(places.map((place) => [place.id, place]))
   const requiredPlaces = mustVisitPlaceIds.map((id) => placesById.get(id)).filter(Boolean)
@@ -144,8 +155,28 @@ export function buildKeralaPrompt({
     ? `Must include these exact places: ${requiredPlaces.map((place) => `${place.name} (${place.id})`).join(', ')}.`
     : 'No individual place is mandatory.'
   const chosenInterests = interests.map((interest) => interestLabels[interest]).join(', ')
+  const retryInstruction = retry
+    ? `Your previous draft failed server-side validation. Start over and obey every hard constraint below; do not repeat a failure to meet the exact day count, daily stop count, known place IDs, area requirements, overnight base names, or valid times.
 
-  return `You are a careful travel planner for Kerala, India. Create a complete ${days}-day itinerary across Kerala using ONLY the place IDs listed below.
+`
+    : ''
+
+  return `${retryInstruction}You are a careful travel planner for Kerala, India.
+
+FEASIBILITY GATE — decide before creating the itinerary:
+1. Determine whether every selected must-visit area and exact must-visit place can be covered within exactly ${days} days, while also including the arrival and departure areas, meeting the daily stop limits, and keeping travel realistic.
+2. If it is not realistically feasible, do not force or invent an itinerary. Return viability "not_viable", explain briefly in viabilityReason which area or travel constraint makes it infeasible and recommend adding days or selecting fewer must-visit areas. Return days as an empty array and tips as an empty array.
+3. If feasible, return viability "viable" and an empty viabilityReason, then produce the itinerary under all rules below. Do not mark a trip not viable merely because optional places are omitted.
+
+NON-NEGOTIABLE OUTPUT CONTRACT:
+1. Return exactly ${days} day objects. This number is fixed; do not add, remove, combine, or split days.
+2. Every day must contain at least ${minStopsPerDay} and at most 4 stops. All stop IDs must be unique and must come from the available places below.
+3. Include all required areas and exact must-visit places listed in the trip details. When no individual places are mandatory, choose suitable places from the available list; do not treat an empty must-visit list as a missing requirement.
+4. Day 1 must include a place in ${startArea}; Day ${days} must include a place in ${endArea}.
+5. Every overnightArea must exactly match one of the allowed area names. Every stop needs a valid 24-hour HH:MM time and a short tip. Return at least 3 general tips.
+If constraints seem difficult, keep the exact day count and satisfy the daily stop minimum by distributing distinct available places across the days. Never return a partial or approximate plan.
+
+Create a complete ${days}-day itinerary across Kerala using ONLY the place IDs listed below.
 
 Trip preferences: ${chosenInterests}.
 Pace: ${paceLabels[pace]}.
@@ -167,7 +198,9 @@ Rules:
 - Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Choose a sensible overnight base for each day, including the final day.
 - Use realistic 24-hour HH:MM start times, respecting typical visit durations and the requested start time. Do not schedule before the daily start time.
 - Tips must be brief and grounded in the supplied context. Do not invent ticket prices, schedules, or guaranteed experiences.
-- Return a concise summary and 3 to 5 general practical tips.`
+- Return a concise summary and 3 to 5 general practical tips.
+
+Before returning a viable plan, privately verify the day count is exactly ${days}, every day has ${minStopsPerDay}–4 distinct valid stops, all required areas and must-visits appear, Day 1 and Day ${days} use the specified route areas, all overnightArea values are allowed, and all stop times and tips are valid. If those requirements cannot be met realistically, return the not_viable response instead.`
 }
 
 export function buildKeralaEditPrompt({ itinerary, request }) {
