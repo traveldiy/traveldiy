@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Star, Arrow } from './Icons'
-import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore'
+import { addDoc, collection, doc, getDocs, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
 import { appCheckHeaders, auth, db } from './firebase'
 import { isValidSavedTrip } from './tripValidation'
+import { MAX_SAVED_TRIPS, SAVED_TRIP_LIMIT_MESSAGE } from './savedTrips'
 import { nightStaysFor, ownStay, restorePlan, sanitizeStayChoice, sanitizeStayState, serializePlan } from './savedPlan'
 import SiteHeader from './SiteHeader'
 import SiteFooter from './SiteFooter'
@@ -219,15 +220,15 @@ export default function DestinationPlanner({
     return Array.from(map.entries())
   }, [destination.places])
 
-  const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+  const accountTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+  const savedTrips = accountTrips.filter((trip) => trip.destinationId === destination.id)
+  const savedTripLimitReached = accountTrips.length >= MAX_SAVED_TRIPS
+  const isUpdatingSavedTrip = savedTrips.some((trip) => trip.id === openedTripId)
 
   useEffect(() => {
     if (keralaAreaId || !user || !db) return undefined
 
-    const trips = query(
-      collection(db, 'users', user.uid, 'trips'),
-      where('destinationId', '==', destination.id),
-    )
+    const trips = collection(db, 'users', user.uid, 'trips')
     return onSnapshot(trips, (snapshot) => {
       const items = snapshot.docs.map((trip) => ({ id: trip.id, ...trip.data() }))
       const timestamp = (item) => typeof item.createdAt?.toMillis === 'function' ? item.createdAt.toMillis() : 0
@@ -394,7 +395,8 @@ export default function DestinationPlanner({
     setTripError('')
     try {
       const plan = serializePlan(draft, aiExtra)
-      const ref = await addDoc(collection(db, 'users', user.uid, 'trips'), {
+      const trips = collection(db, 'users', user.uid, 'trips')
+      const tripData = {
         ...(plan && { plan }),
         stayChoice,
         stayState: JSON.parse(JSON.stringify(stayState)),
@@ -406,9 +408,19 @@ export default function DestinationPlanner({
         travelers: Number(travelers),
         transport,
         dietPreference,
-        createdAt: serverTimestamp(),
-      })
-      setOpenedTripId(ref.id)
+        updatedAt: serverTimestamp(),
+      }
+      if (isUpdatingSavedTrip) {
+        await updateDoc(doc(trips, openedTripId), tripData)
+      } else {
+        const existingTrips = await getDocs(trips)
+        if (existingTrips.size >= MAX_SAVED_TRIPS) {
+          setTripError(SAVED_TRIP_LIMIT_MESSAGE)
+          return
+        }
+        const ref = await addDoc(trips, { ...tripData, createdAt: serverTimestamp() })
+        setOpenedTripId(ref.id)
+      }
       setJustSaved(true)
       setTripMessage('Trip saved to your account.')
     } catch (error) {
@@ -751,6 +763,14 @@ export default function DestinationPlanner({
                   ))}
                 </ul>
               ) : <p>No saved trips for {destination.name} yet.</p>}
+              {user && !tripsLoading && !tripError && (
+                <p className="saved-trip-count">{accountTrips.length} of {MAX_SAVED_TRIPS} saved trips used across your account.</p>
+              )}
+              {savedTripLimitReached && !isUpdatingSavedTrip && (
+                <p className="trip-limit-note">
+                  {SAVED_TRIP_LIMIT_MESSAGE} <a href="/#/my-trips">Manage saved trips</a>
+                </p>
+              )}
               {tripError && <p className="trip-error" role="alert">{tripError}</p>}
               {tripMessage && <p className="trip-message" role="status">{tripMessage}</p>}
               </section>
@@ -849,8 +869,8 @@ export default function DestinationPlanner({
                   {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}
                 </p>
                 <p className="itinerary-note">Your day-by-day plan, photos and maps are on the left.</p>
-                <button className={`save-trip${justSaved ? ' is-saved' : ''}`} type="button" disabled={!user || saving} onClick={saveTrip}>
-                  {saving ? 'Saving…' : justSaved ? '✓ Trip saved' : user ? 'Save trip to my account' : 'Log in to save this trip'}
+                <button className={`save-trip${justSaved ? ' is-saved' : ''}`} type="button" disabled={!user || !db || saving || tripsLoading || (savedTripLimitReached && !isUpdatingSavedTrip)} onClick={saveTrip}>
+                  {saving ? 'Saving…' : justSaved ? '✓ Trip saved' : !user ? 'Log in to save this trip' : savedTripLimitReached && !isUpdatingSavedTrip ? 'Trip limit reached' : 'Save trip to my account'}
                 </button>
                 <button className="back-to-places" type="button" onClick={modifyItinerary}>Modify itinerary</button>
                 </section>

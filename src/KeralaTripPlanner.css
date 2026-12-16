@@ -673,6 +673,12 @@
   margin: 0 0 16px;
 }
 
+.kerala-trip-saved-count {
+  margin: -4px 0 16px;
+  color: #607066;
+  font-size: 12px;
+}
+
 @media (max-width: 760px) {
   .kerala-trip-page {
     padding: 108px 25px 56px;

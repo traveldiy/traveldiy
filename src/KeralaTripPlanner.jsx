@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { Arrow, Star } from './Icons'
 import { useAuth } from './AuthContext'
 import { appCheckHeaders, auth, db } from './firebase'
@@ -8,6 +8,7 @@ import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import { keralaTripDestination } from './destinations'
+import { MAX_SAVED_TRIPS, SAVED_TRIP_LIMIT_MESSAGE } from './savedTrips'
 import { keralaRegions } from './keralaRegions'
 import { resolveKeralaRequiredRegionIds } from './keralaPlannerState'
 import { defaultWeather, fetchItineraryWeather } from './weather'
@@ -193,13 +194,19 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
     const regionId = day.places.map((place) => place.regionId).find(Boolean)
     return !regionId || !weatherByDate.has(`${regionId}:${dateAtOffset(startDate, dayIndex)}`)
   }) || false
-  const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+  const accountTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
+  const savedTrips = accountTrips.filter((trip) => (
+    trip.destinationId === 'kerala' && trip.workingItinerary && typeof trip.workingItinerary === 'object'
+  ))
+  const savedTripLimitReached = accountTrips.length >= MAX_SAVED_TRIPS
+  const savedTripsReady = Boolean(user && savedTripsState.uid === user.uid && !savedTripsLoading && !savedTripsError)
   const saveActionLabel = saving
     ? 'Saving to your account…'
     : !user
       ? 'Log in to save this itinerary'
       : savedTripId
         ? hasSavedItinerary ? 'Open saved trip' : 'Save changes & open'
+        : savedTripLimitReached ? 'Trip limit reached'
         : 'Save itinerary & open'
 
   useLayoutEffect(() => {
@@ -248,14 +255,8 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
 
     setSavedTripsLoading(true)
     setSavedTripsError('')
-    const savedTripsQuery = query(
-      collection(db, 'users', user.uid, 'trips'),
-      where('destinationId', '==', 'kerala'),
-    )
-    return onSnapshot(savedTripsQuery, (snapshot) => {
-      const items = snapshot.docs
-        .map((savedTrip) => ({ id: savedTrip.id, ...savedTrip.data() }))
-        .filter((savedTrip) => savedTrip.workingItinerary && typeof savedTrip.workingItinerary === 'object')
+    return onSnapshot(collection(db, 'users', user.uid, 'trips'), (snapshot) => {
+      const items = snapshot.docs.map((savedTrip) => ({ id: savedTrip.id, ...savedTrip.data() }))
       items.sort((a, b) => {
         const timestamp = (item) => item.updatedAt?.toMillis?.() || item.createdAt?.toMillis?.() || 0
         return timestamp(b) - timestamp(a)
@@ -545,6 +546,14 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
   async function saveAndOpenItinerary() {
     if (!draft || !user || !db || saving) return
     setSaveError('')
+    if (!savedTripId && savedTripLimitReached) {
+      setSaveError(SAVED_TRIP_LIMIT_MESSAGE)
+      return
+    }
+    if (!savedTripId && !savedTripsReady) {
+      setSaveError('Could not verify your saved trip limit. Please wait for your saved trips to load and try again.')
+      return
+    }
     if (draftNeedsRefresh) {
       setSaveError('Your favorites changed. Rebuild the itinerary to include them before saving.')
       return
@@ -559,6 +568,10 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
     setSaving(true)
     try {
       const trips = collection(db, 'users', user.uid, 'trips')
+      if (!savedTripId && (await getDocs(trips)).size >= MAX_SAVED_TRIPS) {
+        setSaveError(SAVED_TRIP_LIMIT_MESSAGE)
+        return
+      }
       const tripRef = savedTripId ? doc(trips, savedTripId) : doc(trips)
       const savedItinerary = normalizeWorkingItinerary({
         ...itinerary,
@@ -838,12 +851,18 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                   className="kerala-trip-save"
                   type="button"
                   onClick={saveAndOpenItinerary}
-                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh}
+                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh || (!savedTripId && (!savedTripsReady || savedTripLimitReached))}
                 >
                   {saveActionLabel}
                   <Arrow diagonal />
                 </button>
               </div>
+              {user && savedTripsReady && (
+                <p className="kerala-trip-saved-count">{accountTrips.length} of {MAX_SAVED_TRIPS} saved trips used across your account.</p>
+              )}
+              {savedTripLimitReached && !savedTripId && (
+                <p className="kerala-trip-error" role="status">{SAVED_TRIP_LIMIT_MESSAGE}</p>
+              )}
               {draftNeedsRefresh && (
                 <p className="kerala-trip-error" role="alert">
                   Your favorite places changed. Rebuild this itinerary to include them before saving.
@@ -905,7 +924,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                   className="kerala-trip-save"
                   type="button"
                   onClick={saveAndOpenItinerary}
-                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh}
+                  disabled={!user || authLoading || !db || saving || draftNeedsRefresh || (!savedTripId && (!savedTripsReady || savedTripLimitReached))}
                 >
                   {saveActionLabel}
                   <Arrow diagonal />

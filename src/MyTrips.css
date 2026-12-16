@@ -49,6 +49,12 @@
   line-height: 1.7;
 }
 
+.my-trips-count {
+  margin: 0 0 18px;
+  color: var(--travel-muted);
+  font-size: 12px;
+}
+
 .my-trips-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
@@ -156,6 +162,35 @@
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
+}
+
+.my-trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.my-trip-actions button {
+  margin-top: 0;
+}
+
+.my-trip-actions button:first-child {
+  flex: 1;
+}
+
+.my-trip-content .my-trip-delete {
+  border-color: var(--travel-line);
+  color: var(--travel-brown);
+  background: transparent;
+}
+
+.my-trip-content .my-trip-delete:hover:not(:disabled) {
+  border-color: #b87867;
+  color: #843e2e;
+  background: #f9e9e3;
 }
 
 .my-trip-content button:hover:not(:disabled),

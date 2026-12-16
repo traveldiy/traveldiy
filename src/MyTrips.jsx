@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { collection, onSnapshot } from 'firebase/firestore'
+import { collection, deleteDoc, doc, onSnapshot } from 'firebase/firestore'
 import { Arrow, Star } from './Icons'
 import { useAuth } from './AuthContext'
 import { db } from './firebase'
 import { destinations } from './destinations'
-import { savedTripHref } from './savedTrips'
+import { MAX_SAVED_TRIPS, savedTripHref } from './savedTrips'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import './MyTrips.css'
@@ -31,6 +31,7 @@ export default function MyTrips() {
   const [tripsState, setTripsState] = useState({ uid: null, items: [] })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [deletingTripId, setDeletingTripId] = useState(null)
   const trips = tripsState.uid === user?.uid ? tripsState.items : []
 
   useEffect(() => {
@@ -67,6 +68,22 @@ export default function MyTrips() {
     window.location.hash = href
   }
 
+  async function deleteTrip(trip) {
+    if (!user || !db || deletingTripId) return
+    const destination = destinations.find((item) => item.id === trip.destinationId)?.name || 'this'
+    if (!window.confirm(`Delete your saved ${destination} trip? This cannot be undone.`)) return
+
+    setDeletingTripId(trip.id)
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'trips', trip.id))
+    } catch (deleteError) {
+      console.error('Could not delete account trip', deleteError)
+      setError('Could not delete this saved trip. Check your connection and try again.')
+    } finally {
+      setDeletingTripId(null)
+    }
+  }
+
   return (
     <>
       <SiteHeader isMyTrips />
@@ -78,6 +95,11 @@ export default function MyTrips() {
             <p>Your saved plans, together in one place. Open a trip to pick up where you left off.</p>
           </header>
 
+          {user && !loading && !error && (
+            <p className="my-trips-count" role="status">
+              {trips.length} of {MAX_SAVED_TRIPS} saved trips used across your account.
+            </p>
+          )}
           {authError && <p className="my-trips-message is-error" role="alert">{authError}</p>}
           {authLoading ? (
             <p className="my-trips-message" role="status">Checking your account…</p>
@@ -118,9 +140,20 @@ export default function MyTrips() {
                       </p>
                       {summary && <p className="my-trip-summary">{summary}</p>}
                       {stopCount > 0 && <p className="my-trip-stops">{stopCount} saved places</p>}
-                      <button type="button" onClick={() => openTrip(trip)} disabled={!openable}>
-                        Open trip <Arrow />
-                      </button>
+                      <div className="my-trip-actions">
+                        <button type="button" onClick={() => openTrip(trip)} disabled={!openable}>
+                          Open trip <Arrow />
+                        </button>
+                        <button
+                          className="my-trip-delete"
+                          type="button"
+                          onClick={() => deleteTrip(trip)}
+                          disabled={deletingTripId !== null}
+                          aria-label={`Delete ${destination?.name || 'saved'} trip`}
+                        >
+                          {deletingTripId === trip.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 )

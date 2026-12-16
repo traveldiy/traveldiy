@@ -78,6 +78,9 @@
 .saved-trips { margin: 0 0 22px; border-bottom: 1px solid #405147; padding-bottom: 17px; }
 .saved-trips h3 { margin: 0; font-size: 13px; }
 .saved-trips > p { margin: 10px 0 0; color: #bdc9c1; font-size: 10px; line-height: 1.6; }
+.saved-trips .saved-trip-count { color: #a9b8ad; }
+.saved-trips .trip-limit-note { color: #f4c2b8; }
+.saved-trips .trip-limit-note a { color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .saved-trips ul { display: grid; gap: 9px; list-style: none; margin: 12px 0 0; padding: 0; }
 .saved-trips li { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #e1ebe2; font-size: 10px; }
 .saved-trips li button { border: 0; padding: 4px; color: #b6efc4; background: none; font-size: 10px; text-decoration: underline; cursor: pointer; }
