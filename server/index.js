@@ -131,26 +131,35 @@ function parseRequest(body) {
 }
 
 async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel_itinerary', timeoutMs = 45_000) {
-  const response = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: JSON.stringify({
-      model: MODEL,
-      input: prompt,
-      store: false,
-      reasoning: { effort: 'low' },
-      max_output_tokens: 5000,
-      text: {
-        format: {
-          type: 'json_schema',
-          name: schemaName,
-          strict: true,
-          schema,
+  let response
+  try {
+    response = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: JSON.stringify({
+        model: MODEL,
+        input: prompt,
+        store: false,
+        reasoning: { effort: 'low' },
+        max_output_tokens: 5000,
+        text: {
+          format: {
+            type: 'json_schema',
+            name: schemaName,
+            strict: true,
+            schema,
+          },
         },
-      },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  })
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (error) {
+    console.error('OpenAI request failed', error)
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new HttpError(504, 'The AI planner took too long to respond. Please try again.')
+    }
+    throw new HttpError(503, 'Could not connect to the AI service. Please try again shortly.')
+  }
   let data
   try {
     data = await response.json()

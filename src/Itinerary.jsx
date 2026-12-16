@@ -198,7 +198,11 @@ export default function Itinerary({
         const regionId = day.places.map((place) => place.regionId).find(Boolean) || destination.id
         const dayWeather = tripStartDate && weatherByDate?.get(`${regionId}:${dateAtOffset(tripStartDate, index)}`)
         return (
-        <section className={`itinerary-day${dayWeather ? ' has-day-weather' : ''}`} key={`${day.label}-${index}`}>
+        <section
+          className={`itinerary-day${dayWeather ? ' has-day-weather' : ''}`}
+          data-background-tone="dark"
+          key={`${day.label}-${index}`}
+        >
           {dayWeather && <WeatherBackdrop condition={dayWeather.condition} />}
           <header className="draft-day-heading">
             <div className="itinerary-day-title">

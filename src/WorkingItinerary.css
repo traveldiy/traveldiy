@@ -34,6 +34,10 @@
 .working-day.has-day-weather .working-place-name { color: var(--travel-ink); text-decoration-color: var(--travel-line); }
 .working-day.has-day-weather .working-timeline-content > p { color: var(--travel-brown); }
 .working-day.has-day-weather .working-timeline-content > .working-place-tip { color: var(--travel-rust); }
+.working-day[data-background-tone] .working-day-travel-note, .working-day[data-background-tone] .working-day-overnight-note { color: var(--adaptive-muted); }
+.working-day[data-background-tone="light"] .working-day-travel-note { border-left-color: var(--adaptive-accent); background: var(--travel-paper-deep); }
+.working-day[data-background-tone="light"] .working-day-overnight-note strong { color: var(--adaptive-text); }
+.working-day[data-background-tone="dark"] .working-day-overnight-note strong { color: var(--adaptive-accent); }
 .working-day.has-day-weather .working-directions-button { border-color: var(--travel-rust); color: #fffaf1; background: var(--travel-rust); }
 .working-day.has-day-weather .working-directions-button:hover { background: #85412b; }
 .working-day.has-day-weather .working-complete-button { border-color: var(--travel-line); color: var(--travel-brown); background: #fffaf180; }

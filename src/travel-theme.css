@@ -9,9 +9,24 @@
   --travel-paper-deep: #ebdcc5;
   --travel-line: #d7c3a6;
   --travel-shadow: #4a2d171c;
+  --adaptive-text: var(--travel-ink);
+  --adaptive-muted: var(--travel-brown);
+  --adaptive-accent: var(--travel-rust);
   color-scheme: light;
   color: var(--travel-ink);
   background: var(--travel-sand);
+}
+
+[data-background-tone="light"] {
+  --adaptive-text: var(--travel-ink);
+  --adaptive-muted: var(--travel-brown);
+  --adaptive-accent: var(--travel-rust);
+}
+
+[data-background-tone="dark"] {
+  --adaptive-text: #f3f5ef;
+  --adaptive-muted: #bdc9c1;
+  --adaptive-accent: #b6efc4;
 }
 
 body {

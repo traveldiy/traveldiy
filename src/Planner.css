@@ -31,7 +31,7 @@
 .planner-section-heading .eyebrow, .planner-section-heading .eyebrow span, .planner-section-heading h2 em { color: #a6e2ae; }
 .planner-section-heading .eyebrow, .planner-sidebar .eyebrow { margin-bottom: 16px; }
 .planner-section-heading h2, .planner-sidebar-heading h2, .planner-integration-note h2 { font-size: clamp(38px, 4vw, 56px); }
-.planner-section-heading > p:last-child, .planner-sidebar-heading > p:last-child { margin: 18px 0 0; color: #bdc9c1; font-size: 13px; line-height: 1.8; }
+.planner-section-heading > p:last-child, .planner-sidebar-heading > p:last-child { margin: 18px 0 0; color: var(--adaptive-muted); font-size: 13px; line-height: 1.8; }
 .place-filters { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 24px; }
 .place-filter { min-height: 37px; border: 1px solid #53675b; border-radius: 999px; padding: 0 15px; color: #d3dfd6; background: #16231e; font-size: 11px; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
 .place-filter:hover, .place-filter.is-active { border-color: #b6efc4; color: #0d2115; background: #b6efc4; }

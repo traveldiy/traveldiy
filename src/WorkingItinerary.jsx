@@ -203,7 +203,7 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
   return (
     <>
       <SiteHeader />
-      <main className="working-itinerary-page">
+      <main className="working-itinerary-page" data-background-tone="dark">
         <div className="working-itinerary-shell">
           <div
             className="working-itinerary-cover"
@@ -286,7 +286,11 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
                 const dayRegionId = weatherRegionForDay(day, destination.id, placeById)
                 const dayWeather = weatherByDate.get(`${dayRegionId}:${dateAtOffset(itinerary.startDate, dayIndex)}`)
                 return (
-                  <section className={`working-day${dayWeather ? ' has-day-weather' : ''}`} key={`${day.label}-${dayIndex}`}>
+                  <section
+                    className={`working-day${dayWeather ? ' has-day-weather' : ''}`}
+                    data-background-tone={dayWeather ? 'light' : 'dark'}
+                    key={`${day.label}-${dayIndex}`}
+                  >
                     {dayWeather && <WeatherBackdrop condition={dayWeather.condition} />}
                     <header className="working-day-heading">
                       <div>

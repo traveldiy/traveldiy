@@ -398,30 +398,44 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
     try {
       const token = await auth?.currentUser?.getIdToken()
       if (!token) throw new Error('Log in with a verified account to create a personalized itinerary.')
-      const response = await fetch('/api/kerala-plan', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          ...(await appCheckHeaders()),
-        },
-        body: JSON.stringify({
-          days: dayCount,
-          startDate,
-          startTime,
-          travelers: travelerCount,
-          transport,
-          dietPreference,
-          interests: selectedInterests,
-          requiredRegionIds,
-          mustVisitPlaceIds,
-          pace,
-          startArea,
-          endArea,
-        }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'The Kerala itinerary planner is unavailable right now.')
+      let response
+      try {
+        response = await fetch('/api/kerala-plan', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            ...(await appCheckHeaders()),
+          },
+          body: JSON.stringify({
+            days: dayCount,
+            startDate,
+            startTime,
+            travelers: travelerCount,
+            transport,
+            dietPreference,
+            interests: selectedInterests,
+            requiredRegionIds,
+            mustVisitPlaceIds,
+            pace,
+            startArea,
+            endArea,
+          }),
+        })
+      } catch (error) {
+        console.error('Kerala planner request could not reach the API', error)
+        throw new Error('Could not reach the Kerala planner. Check your connection and try again.')
+      }
+      const data = await response.json().catch(() => null)
+      if (!response.ok) {
+        if (response.status === 504) throw new Error('The Kerala planner took too long to respond. Please try again.')
+        if (response.status === 503) throw new Error(data?.error || 'The Kerala planner is temporarily unavailable. Please try again shortly.')
+        throw new Error(data?.error || `The Kerala planner request failed (${response.status}). Please try again.`)
+      }
+      if (!data?.itinerary || !Array.isArray(data.itinerary.days) ||
+        data.itinerary.days.some((day) => !day || !Array.isArray(day.stops))) {
+        throw new Error('The Kerala planner returned an invalid response. Please try again.')
+      }
 
       const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
       const nextDraft = data.itinerary.days.map((day, index) => {
@@ -442,9 +456,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
       setDraftNeedsRefresh(false)
       setTimeout(() => document.getElementById('kerala-itinerary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     } catch (error) {
-      setGenerationError(error instanceof TypeError
-        ? 'Could not reach the Kerala planner. Check your connection and try again.'
-        : error.message)
+      setGenerationError(error instanceof Error ? error.message : 'The Kerala itinerary could not be created. Please try again.')
     } finally {
       setIsGenerating(false)
     }
