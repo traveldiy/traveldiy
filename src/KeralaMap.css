@@ -394,15 +394,6 @@
   font-size: 11px;
 }
 
-.kerala-map-explore-link {
-  margin-left: 68px;
-  color: #50785a;
-  font-size: 10px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .kerala-map-trip-action {
   display: grid;
   gap: 10px;

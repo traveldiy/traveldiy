@@ -152,7 +152,6 @@ export default function KeralaMap({ initialRegionIds = [] }) {
                       </span>
                       <span className="kerala-map-location-mark" aria-hidden="true">{selectedRegionIds.includes(location.id) ? '✓' : '+'}</span>
                     </button>
-                    {location.live && <a className="kerala-map-explore-link" href={`#/plan/${location.destinationId}`}>Explore Kochi planner →</a>}
                   </div>
                 ))}
               </div>
