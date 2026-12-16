@@ -19,6 +19,14 @@ function retryAfterSeconds(header) {
   return Number.isNaN(retryAt) ? null : Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
 }
 
+function formatWait(seconds) {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  if (hours) return `${hours} hour${hours === 1 ? '' : 's'}${minutes ? ` ${minutes} minute${minutes === 1 ? '' : 's'}` : ''}`
+  if (minutes) return `${minutes} minute${minutes === 1 ? '' : 's'}`
+  return `${seconds} second${seconds === 1 ? '' : 's'}`
+}
+
 export function getOpenAIError(status, error, retryAfterHeader) {
   const code = error?.code
   if (status === 429 && (QUOTA_ERROR_CODES.has(code) || error?.type === 'insufficient_quota')) {
@@ -30,9 +38,11 @@ export function getOpenAIError(status, error, retryAfterHeader) {
 
   if (status === 429) {
     const waitSeconds = retryAfterSeconds(retryAfterHeader)
-    const message = waitSeconds
-      ? `The AI service is rate-limiting requests. Please retry in ${waitSeconds} second${waitSeconds === 1 ? '' : 's'}.`
-      : 'The AI service is busy right now. Please try again shortly.'
+    const message = waitSeconds > 300
+      ? `The AI provider has applied an extended rate limit. Please retry in about ${formatWait(waitSeconds)}. If this continues, the site administrator should check the provider account's limits and usage.`
+      : waitSeconds
+        ? `The AI service is rate-limiting requests. Please retry in ${waitSeconds} second${waitSeconds === 1 ? '' : 's'}.`
+        : 'The AI service is busy right now. Please try again shortly.'
     return new ApiError(503, message)
   }
 

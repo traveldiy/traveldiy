@@ -168,7 +168,16 @@ async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel
     data = null
   }
   if (!response.ok) {
-    console.error('OpenAI error', response.status, JSON.stringify(data?.error || data).slice(0, 300))
+    console.error('OpenAI error', {
+      status: response.status,
+      model: MODEL,
+      code: data?.error?.code,
+      type: data?.error?.type,
+      retryAfter: response.headers.get('retry-after'),
+      requestId: response.headers.get('x-request-id'),
+      requestLimitReset: response.headers.get('x-ratelimit-reset-requests'),
+      tokenLimitReset: response.headers.get('x-ratelimit-reset-tokens'),
+    })
     throw getOpenAIError(response.status, data?.error, response.headers.get('retry-after'))
   }
   if (data?.status === 'incomplete') {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Star, Arrow } from './Icons'
 import { addDoc, collection, doc, getDocs, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { useAuth } from './AuthContext'
@@ -153,6 +153,7 @@ export default function DestinationPlanner({
   const [tripMessage, setTripMessage] = useState('')
   const [aiExtra, setAiExtra] = useState(null)
   const [aiLoading, setAiLoading] = useState(false)
+  const aiRequestInFlight = useRef(false)
   const [aiError, setAiError] = useState('')
   const [openedTripId, setOpenedTripId] = useState(null)
   const [pendingSavedTripId, setPendingSavedTripId] = useState(initialSavedTripId)
@@ -351,8 +352,9 @@ export default function DestinationPlanner({
   }
 
   async function planWithAi() {
-    if (!user || !selectedPlaces.length) return
+    if (!user || !selectedPlaces.length || aiRequestInFlight.current) return
     if (!startDate) { setAiError('Choose a trip start date first.'); return }
+    aiRequestInFlight.current = true
     setAiLoading(true)
     setAiError('')
     try {
@@ -391,6 +393,7 @@ export default function DestinationPlanner({
     } catch (error) {
       setAiError(error instanceof TypeError ? 'Could not reach the AI planner. Make sure the API server is running.' : error.message)
     } finally {
+      aiRequestInFlight.current = false
       setAiLoading(false)
     }
   }

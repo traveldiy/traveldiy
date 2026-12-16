@@ -33,6 +33,14 @@ test('keeps temporary 429 rate limits distinct and includes Retry-After when pro
   assert.match(getOpenAIError(429, { code: 'rate_limit_exceeded' }).message, /busy right now/)
 })
 
+test('explains extended Retry-After windows and directs persistent cases to account limits', () => {
+  const error = getOpenAIError(429, { code: 'rate_limit_exceeded' }, '8347')
+
+  assert.match(error.message, /extended rate limit/)
+  assert.match(error.message, /2 hours 19 minutes/)
+  assert.match(error.message, /administrator should check/)
+})
+
 test('preserves useful errors for unavailable, authentication, and other upstream responses', () => {
   assert.match(getOpenAIError(503, { code: 'server_is_overloaded' }).message, /temporarily unavailable/)
   assert.match(getOpenAIError(401, {}).message, /API key is invalid/)

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { Arrow, Star } from './Icons'
 import { useAuth } from './AuthContext'
@@ -165,6 +165,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
   const [draft, setDraft] = useState(restored.draft)
   const [aiExtra, setAiExtra] = useState(restored.itinerary?.aiExtra || null)
   const [isGenerating, setIsGenerating] = useState(false)
+  const generationInFlight = useRef(false)
   const [isEditingItinerary, setIsEditingItinerary] = useState(false)
   const [editRequest, setEditRequest] = useState('')
   const [editError, setEditError] = useState('')
@@ -373,6 +374,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
 
   async function createItinerary(event) {
     event.preventDefault()
+    if (generationInFlight.current) return
     setGenerationError('')
     setSaveError('')
 
@@ -395,6 +397,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
       return
     }
 
+    generationInFlight.current = true
     setIsGenerating(true)
     try {
       const token = await auth?.currentUser?.getIdToken()
@@ -459,6 +462,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
     } catch (error) {
       setGenerationError(error instanceof Error ? error.message : 'The Kerala itinerary could not be created. Please try again.')
     } finally {
+      generationInFlight.current = false
       setIsGenerating(false)
     }
   }
