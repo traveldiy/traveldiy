@@ -1,8 +1,23 @@
+import { keralaPlanningAreas } from '../src/keralaPlaces.js'
+
 const dietText = {
   ANY: 'no dietary restriction',
   VEGETARIAN: 'vegetarian (no meat or fish)',
   PURE_VEGETARIAN: 'pure vegetarian (no meat, fish, or eggs)',
   VEGAN: 'vegan (no animal products)',
+}
+const interestLabels = {
+  scenic: 'scenic views',
+  beaches: 'beaches and coast',
+  backwaters: 'backwaters and lakes',
+  culture: 'culture and heritage',
+  nature: 'nature and wildlife',
+  food: 'food and cafés',
+}
+const paceLabels = {
+  relaxed: 'relaxed, with room for breaks and unhurried visits',
+  balanced: 'balanced, with a few well-paced visits each day',
+  packed: 'active, while still allowing realistic time to travel',
 }
 
 export const itinerarySchema = {
@@ -39,6 +54,42 @@ export const itinerarySchema = {
   additionalProperties: false,
 }
 
+export const keralaItinerarySchema = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    days: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          theme: { type: 'string' },
+          travelNote: { type: 'string' },
+          overnightArea: { type: 'string' },
+          stops: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                placeId: { type: 'string' },
+                startTime: { type: 'string' },
+                tip: { type: 'string' },
+              },
+              required: ['placeId', 'startTime', 'tip'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['theme', 'travelNote', 'overnightArea', 'stops'],
+        additionalProperties: false,
+      },
+    },
+    tips: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['summary', 'days', 'tips'],
+  additionalProperties: false,
+}
+
 export function buildPrompt({ destination, stay, placeIds, days, travelers, transport, dietPreference, startTime }) {
   const places = destination.places
     .filter((place) => placeIds.includes(place.id))
@@ -62,6 +113,60 @@ Rules:
 - For cafes and restaurants, mention the food preference only in general terms and advise asking the venue; do not claim a menu is suitable.
 - "tips" holds 3 to 5 short general tips (timing, heat, dress at religious sites, booking).
 - "summary" is one or two sentences.`
+}
+
+export function buildKeralaPrompt({
+  places,
+  days,
+  travelers,
+  transport,
+  dietPreference,
+  startDate,
+  startTime,
+  interests,
+  pace,
+  startArea,
+  endArea,
+  requiredRegionIds,
+  mustVisitPlaceIds = [],
+  minStopsPerDay,
+}) {
+  const placeContext = places.map((place) => (
+    `- id: ${place.id} | ${place.name} | area: ${place.group} (${place.regionId}) | ${place.category} | typical visit ${place.duration} | coordinates ${place.lat}, ${place.lng} | interests: ${place.interests.join(', ')} | context: ${place.description || 'No additional context.'}`
+  )).join('\n')
+  const requiredAreas = requiredRegionIds.length
+    ? `Must include at least one place in each of: ${requiredRegionIds.join(', ')}.`
+    : 'No specific area is mandatory; choose the route that best fits the trip.'
+  const placesById = new Map(places.map((place) => [place.id, place]))
+  const requiredPlaces = mustVisitPlaceIds.map((id) => placesById.get(id)).filter(Boolean)
+  const requiredPlaceInstruction = requiredPlaces.length
+    ? `Must include these exact places: ${requiredPlaces.map((place) => `${place.name} (${place.id})`).join(', ')}.`
+    : 'No individual place is mandatory.'
+  const chosenInterests = interests.map((interest) => interestLabels[interest]).join(', ')
+
+  return `You are a careful travel planner for Kerala, India. Create a complete ${days}-day itinerary across Kerala using ONLY the place IDs listed below.
+
+Trip preferences: ${chosenInterests}.
+Pace: ${paceLabels[pace]}.
+Start area: ${startArea}. End area: ${endArea}.
+${requiredAreas}
+${requiredPlaceInstruction}
+Travelers: ${travelers}. Getting around by ${transport === 'DRIVE' ? 'car or taxi' : 'public transit'}. Food preference: ${dietText[dietPreference]}. The first day's schedule starts at ${startTime}.
+Trip start date: ${startDate}. Use it only for cautious seasonal context; do not claim a live forecast or event schedule.
+
+Available places:
+${placeContext}
+
+Rules:
+- Return exactly ${days} days, with at least ${minStopsPerDay} and no more than 4 distinct stops each day. Use a place at most once.
+- Select places that match the trip interests and make the days feel complete, but do not try to include every available place.
+- Include all mandatory areas above. Arrange stops in a geographically sensible order, cluster nearby places, and avoid unnecessary cross-state backtracking. The coordinates and area labels are supplied for this purpose.
+- Account for travel between different areas in the day theme and travelNote. Do not invent exact drive times, distances, opening hours, or transport schedules; live route estimates are not available.
+- Include at least one stop in ${startArea} on Day 1 and at least one stop in ${endArea} on Day ${days}. These are required arrival and departure areas.
+- Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Choose a sensible overnight base for each day, including the final day.
+- Use realistic 24-hour HH:MM start times, respecting typical visit durations and the requested start time. Do not schedule before the daily start time.
+- Tips must be brief and grounded in the supplied context. Do not invent ticket prices, schedules, or guaranteed experiences.
+- Return a concise summary and 3 to 5 general practical tips.`
 }
 
 export function validateItinerary(raw, { placeIds, days }) {
@@ -90,6 +195,68 @@ export function validateItinerary(raw, { placeIds, days }) {
   return {
     summary: clean(raw.summary, 400),
     days: outDays,
+    tips: raw.tips.slice(0, 6).map((tip) => clean(tip, 200)),
+  }
+}
+
+export function validateKeralaItinerary(raw, {
+  places,
+  days,
+  requiredRegionIds,
+  mustVisitPlaceIds = [],
+  minStopsPerDay,
+  startAreaId,
+  endAreaId,
+}) {
+  if (!raw || typeof raw.summary !== 'string' || !raw.summary.trim() ||
+    !Array.isArray(raw.days) || raw.days.length !== days ||
+    !Array.isArray(raw.tips) || raw.tips.filter((tip) => typeof tip === 'string' && tip.trim()).length < 3) return null
+
+  const placeById = new Map(places.map((place) => [place.id, place]))
+  const areaNames = new Set(keralaPlanningAreas.map((area) => area.name))
+  const seenPlaces = new Set()
+  const seenRegions = new Set()
+  const clean = (value, max) => String(value ?? '').slice(0, max)
+  const cleanDays = []
+
+  for (const [dayIndex, day] of raw.days.entries()) {
+    if (!day || !Array.isArray(day.stops) || day.stops.length < minStopsPerDay || day.stops.length > 4 ||
+      typeof day.theme !== 'string' || !day.theme.trim() ||
+      typeof day.overnightArea !== 'string' || !areaNames.has(day.overnightArea)) return null
+
+    const stops = []
+    for (const stop of day.stops) {
+      const place = placeById.get(stop?.placeId)
+      if (!place || seenPlaces.has(place.id) ||
+        typeof stop.startTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.startTime) ||
+        typeof stop.tip !== 'string' || !stop.tip.trim()) return null
+      seenPlaces.add(place.id)
+      seenRegions.add(place.regionId)
+      stops.push({
+        placeId: place.id,
+        startTime: stop.startTime,
+        tip: clean(stop.tip, 240),
+      })
+    }
+
+    const dayRegions = new Set(stops.map(({ placeId }) => placeById.get(placeId).regionId))
+    if (dayIndex === 0 && !dayRegions.has(startAreaId)) return null
+    if (dayIndex === days - 1 && !dayRegions.has(endAreaId)) return null
+
+    cleanDays.push({
+      theme: clean(day.theme, 80),
+      travelNote: clean(day.travelNote, 240),
+      overnightArea: day.overnightArea,
+      stops,
+    })
+  }
+
+  if (requiredRegionIds.some((regionId) => !seenRegions.has(regionId))) return null
+  if (mustVisitPlaceIds.some((placeId) => !seenPlaces.has(placeId))) return null
+
+  return {
+    summary: clean(raw.summary, 400),
+    days: cleanDays,
     tips: raw.tips.slice(0, 6).map((tip) => clean(tip, 200)),
   }
 }

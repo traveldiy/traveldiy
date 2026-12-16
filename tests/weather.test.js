@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { conditionFromSymbol, fetchWeather } from '../src/weather.js'
+import { conditionFromSymbol, fetchItineraryWeather, fetchWeather } from '../src/weather.js'
 
 test('maps Foreca symbols to planner weather conditions', () => {
   assert.equal(conditionFromSymbol('d000'), 'sunny')
@@ -46,6 +46,54 @@ test('loads and summarizes a trip forecast through the server proxy', async (t) 
   assert.equal(weather.high, 29)
   assert.equal(weather.low, 24)
   assert.equal(weather.daily[1].condition, 'rain')
+})
+
+test('includes a Kerala region in a regional forecast request', async (t) => {
+  const originalFetch = globalThis.fetch
+  let requestUrl
+  globalThis.fetch = async (url) => {
+    requestUrl = new URL(url, 'http://localhost')
+    return { ok: true, json: async () => ({ forecast: [] }) }
+  }
+  t.after(() => { globalThis.fetch = originalFetch })
+
+  await fetchWeather({
+    destinationId: 'kerala',
+    regionId: 'munnar',
+    startDate: '2026-12-16',
+    days: 1,
+  })
+
+  assert.equal(requestUrl.pathname, '/api/weather')
+  assert.equal(requestUrl.searchParams.get('destinationId'), 'kerala')
+  assert.equal(requestUrl.searchParams.get('regionId'), 'munnar')
+})
+
+test('fetches distinct Kerala region forecasts and tags their daily results', async (t) => {
+  const originalFetch = globalThis.fetch
+  const requestedRegions = []
+  globalThis.fetch = async (url) => {
+    const requestUrl = new URL(url, 'http://localhost')
+    const regionId = requestUrl.searchParams.get('regionId')
+    requestedRegions.push(regionId)
+    return {
+      ok: true,
+      json: async () => ({
+        forecast: [{ date: '2026-12-16', symbol: regionId === 'munnar' ? 'd600' : 'd000', high: 28, low: 21 }],
+      }),
+    }
+  }
+  t.after(() => { globalThis.fetch = originalFetch })
+
+  const weather = await fetchItineraryWeather({
+    destinationId: 'kerala',
+    regionIds: ['kochi', 'munnar', 'kochi'],
+    startDate: '2026-12-16',
+    days: 1,
+  })
+
+  assert.deepEqual(requestedRegions.sort(), ['kochi', 'munnar'])
+  assert.deepEqual(weather.daily.map((day) => day.regionId).sort(), ['kochi', 'munnar'])
 })
 
 test('reports when Foreca has no dates in its forecast window', async (t) => {

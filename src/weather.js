@@ -50,8 +50,9 @@ function summarizeForecast(days) {
   return { condition, label: labels[condition], high: average('high'), low: average('low') }
 }
 
-export async function fetchWeather({ destinationId, startDate, days }, signal) {
+export async function fetchWeather({ destinationId, regionId, startDate, days }, signal) {
   const params = new URLSearchParams({ destinationId, startDate, days: String(days) })
+  if (regionId) params.set('regionId', regionId)
   const response = await fetch(`/api/weather?${params}`, { signal })
   let data
   try {
@@ -76,4 +77,29 @@ export async function fetchWeather({ destinationId, startDate, days }, signal) {
   if (!daily.length) return { ...defaultWeather, source: 'unavailable', daily }
 
   return { ...summarizeForecast(daily), source: 'forecast', daily }
+}
+
+export async function fetchItineraryWeather({ destinationId, regionIds = [], startDate, days }, signal) {
+  const uniqueRegionIds = [...new Set(regionIds.filter(Boolean))]
+  if (destinationId === 'kerala' && !uniqueRegionIds.length) {
+    return { ...defaultWeather, source: 'regional', daily: [] }
+  }
+
+  const locations = destinationId === 'kerala' ? uniqueRegionIds : [destinationId]
+  const results = await Promise.all(locations.map(async (regionId) => ({
+    regionId,
+    result: await fetchWeather({
+      destinationId,
+      ...(destinationId === 'kerala' ? { regionId } : {}),
+      startDate,
+      days,
+    }, signal),
+  })))
+  const daily = results.flatMap(({ regionId, result }) =>
+    result.daily.map((day) => ({ ...day, regionId })))
+  return {
+    ...defaultWeather,
+    source: daily.length ? 'forecast' : results[0]?.result.source || 'unavailable',
+    daily,
+  }
 }

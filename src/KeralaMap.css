@@ -80,12 +80,7 @@
 }
 
 .kerala-sketch-board::before {
-  position: absolute;
-  inset: 14px;
-  border: 1px dashed #ddcdb4;
-  border-radius: 17px;
-  content: '';
-  pointer-events: none;
+  display: none;
 }
 
 .kerala-sketch-note {
@@ -117,7 +112,7 @@
 .sparkle-right {
   top: 46%;
   right: 7%;
-  color: #769971;
+  color: #c78d6b;
   transform: rotate(12deg);
 }
 
@@ -130,35 +125,16 @@
   pointer-events: none;
 }
 
-.kerala-outline-shadow {
-  fill: none;
-  stroke: #b79b74;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 9;
-  opacity: .62;
-}
-
 .kerala-outline {
   fill: none;
-  stroke: #5f7656;
+  stroke: #8a6c54;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 4.5;
-}
-
-.kerala-outline-detail {
-  fill: none;
-  stroke: #fffaf0;
-  stroke-dasharray: 2 7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-  transform: translate(2px, 1px);
+  stroke-width: 2.75;
 }
 
 .kerala-map-state-label {
-  fill: #77916e;
+  fill: #8a6c54;
   font-family: 'DM Sans', sans-serif;
   font-size: 20px;
   font-weight: 700;
@@ -168,7 +144,7 @@
 }
 
 .kerala-map-state-subtitle {
-  fill: #9c9b7c;
+  fill: #a28a72;
   font-family: 'DM Sans', sans-serif;
   font-size: 10px;
   font-weight: 700;
@@ -179,10 +155,10 @@
 
 .kerala-dangle-string {
   fill: none;
-  stroke: #c78868;
+  stroke: #98765b;
   stroke-dasharray: 2 6;
   stroke-linecap: round;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
 .kerala-pin-anchor {
@@ -205,14 +181,14 @@
   border: 0;
   background: transparent;
   cursor: pointer;
-  transform: translateX(-50%);
+  transform: translate(-50%, -100%);
   transition: transform .2s ease;
 }
 
 .kerala-photo-pin:hover,
 .kerala-photo-pin:focus-visible {
   z-index: 3;
-  transform: translateX(-50%) translateY(-4px) rotate(-2deg);
+  transform: translate(-50%, -100%) translateY(-4px) rotate(-2deg);
 }
 
 .kerala-photo-pin:focus-visible {
@@ -259,6 +235,27 @@
   object-fit: cover;
 }
 
+.kerala-photo-pin-selection {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  display: grid;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border: 2px solid #fffaf0;
+  border-radius: 50%;
+  background: #8a6c54;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.kerala-photo-pin.is-selected .kerala-photo-pin-head {
+  box-shadow: 0 5px 12px #614c3240, 0 0 0 4px #f4dfc5;
+}
+
 .kerala-photo-pin-tail {
   width: 0;
   height: 0;
@@ -272,60 +269,6 @@
 .kerala-photo-pin.is-live .kerala-photo-pin-head {
   border-color: #c84e43;
   box-shadow: 0 5px 12px #614c3240, 0 0 0 3px #fffaf0;
-}
-
-.kerala-pin-preview {
-  position: absolute;
-  z-index: 4;
-  bottom: 3%;
-  left: 50%;
-  display: flex;
-  width: min(300px, calc(100% - 38px));
-  align-items: center;
-  gap: 12px;
-  padding: 10px 38px 10px 10px;
-  border: 1px solid #e1d3bf;
-  border-radius: 15px;
-  background: #fffdf8;
-  box-shadow: 0 10px 30px #4d3e2e30;
-  transform: translateX(-50%);
-}
-
-.kerala-pin-preview > img {
-  width: 54px;
-  height: 54px;
-  flex: none;
-  border-radius: 10px;
-  object-fit: cover;
-}
-
-.kerala-pin-preview > span {
-  display: grid;
-  gap: 5px;
-}
-
-.kerala-pin-preview strong {
-  color: #284b34;
-  font-size: 13px;
-}
-
-.kerala-pin-preview small {
-  color: #75816f;
-  font-size: 10px;
-}
-
-.kerala-pin-preview-close {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 25px;
-  height: 25px;
-  border: 0;
-  border-radius: 50%;
-  background: #f2eadc;
-  color: #635849;
-  font-size: 17px;
-  cursor: pointer;
 }
 
 .kerala-map-sidebar {
@@ -370,6 +313,11 @@
   gap: 9px;
 }
 
+.kerala-map-region {
+  display: grid;
+  gap: 5px;
+}
+
 .kerala-map-location {
   width: 100%;
   display: flex;
@@ -389,6 +337,11 @@
   transform: translateY(-2px);
   border-color: #9cbe9d;
   background: #f8fbf6;
+}
+
+.kerala-map-location.is-selected {
+  border-color: #c9a27e;
+  background: #fff8ed;
 }
 
 .kerala-map-location:focus-visible {
@@ -420,18 +373,78 @@
   font-size: 10px;
 }
 
-.kerala-map-location-dot {
+.kerala-map-location-mark {
+  display: grid;
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 23px;
+  height: 23px;
   margin-left: auto;
+  place-items: center;
+  border: 1px solid #e1d6c6;
   border-radius: 50%;
-  background: #c9d0c8;
+  color: #96795c;
+  font-size: 14px;
+  line-height: 1;
 }
 
-.kerala-map-location-dot.is-live {
-  background: #55975f;
-  box-shadow: 0 0 0 4px #55975f1c;
+.kerala-map-location.is-selected .kerala-map-location-mark {
+  border-color: #8a6c54;
+  background: #8a6c54;
+  color: #fff;
+  font-size: 11px;
+}
+
+.kerala-map-explore-link {
+  margin-left: 68px;
+  color: #50785a;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kerala-map-trip-action {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 17px;
+  border-top: 1px solid #e9e9df;
+}
+
+.kerala-map-trip-action p {
+  margin: 0;
+  color: #748176;
+  font-size: 11px;
+}
+
+.kerala-map-trip-action button {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: #315d3d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s, transform .2s;
+}
+
+.kerala-map-trip-action button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #244a30;
+}
+
+.kerala-map-trip-action button:disabled {
+  background: #b6bdb2;
+  cursor: not-allowed;
+}
+
+.kerala-map-trip-action button span {
+  font-size: 17px;
 }
 
 .kerala-map-attribution {
@@ -507,8 +520,7 @@
   }
 
   .kerala-sketch-board::before {
-    inset: 9px;
-    border-radius: 12px;
+    display: none;
   }
 
   .kerala-photo-pin {

@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Arrow } from './Icons'
 import './PlaceDetailsModal.css'
 
-export default function GroupPlacesModal({ title, places, onClose, onSelectPlace, selectedIds, onTogglePlace }) {
+export default function GroupPlacesModal({
+  title,
+  places,
+  onClose,
+  onSelectPlace,
+  selectedIds,
+  onTogglePlace,
+  addLabel = 'Add to my trip',
+  selectedLabel = 'Added to your trip',
+}) {
   const dialog = useRef(null)
 
   useEffect(() => {
@@ -30,45 +39,34 @@ export default function GroupPlacesModal({ title, places, onClose, onSelectPlace
           {places.map((place) => {
             const isSelected = selectedIds.includes(place.id)
             return (
-              <div
-                role="button"
-                tabIndex={0}
-                key={place.id}
-                className="group-place-item"
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
+              <div className="group-place-item" key={place.id}>
+                <button
+                  type="button"
+                  className="group-place-details"
+                  onClick={() => {
                     onClose()
                     onSelectPlace(place)
-                  }
-                }}
-                onClick={(event) => {
-                  event.preventDefault()
-                  onClose()
-                  onSelectPlace(place)
-                }}
-              >
-                <div className="group-place-image">
-                  {place.image ? <GroupPlaceImage src={place.image} alt={place.imageAlt} /> : <span className="group-place-placeholder">Photo coming soon</span>}
-                </div>
-                <div className="group-place-info">
-                  <h3>{place.name}</h3>
-                  <p className="group-place-category">{place.category}</p>
-                  {place.duration && <p className="group-place-duration">{place.duration}</p>}
-                  <button
-                    type="button"
-                    className={`group-place-add${isSelected ? ' is-added' : ''}`}
-                    aria-pressed={isSelected}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onTogglePlace(place.id)
-                    }}
-                  >
-                    {isSelected ? 'Added to your trip' : 'Add to my trip'}
-                    <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
-                  </button>
-                </div>
-                <span className="group-place-arrow"><Arrow diagonal /></span>
+                  }}
+                >
+                  <div className="group-place-image">
+                    {place.image ? <GroupPlaceImage src={place.image} alt={place.imageAlt} /> : <span className="group-place-placeholder">Photo coming soon</span>}
+                  </div>
+                  <span className="group-place-info">
+                    <strong>{place.name}</strong>
+                    <span className="group-place-category">{place.category}</span>
+                    {place.duration && <span className="group-place-duration">{place.duration}</span>}
+                  </span>
+                  <span className="group-place-arrow"><Arrow diagonal /></span>
+                </button>
+                <button
+                  type="button"
+                  className={`group-place-add${isSelected ? ' is-added' : ''}`}
+                  aria-pressed={isSelected}
+                  onClick={() => onTogglePlace(place.id)}
+                >
+                  {isSelected ? selectedLabel : addLabel}
+                  <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                </button>
               </div>
             )
           })}

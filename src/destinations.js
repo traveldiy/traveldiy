@@ -1,4 +1,6 @@
-export const destinations = [
+import { keralaAdditionalPlaces } from './keralaPlaces.js'
+
+const homepageDestinations = [
   {
     id: 'kochi',
     name: 'Kochi',
@@ -10,9 +12,9 @@ export const destinations = [
     localCurrency: 'INR',
     description: 'Waterfront sunsets, historic streets, and Kerala flavors.',
     overview: 'A layered coastal city where old port streets, contemporary art, and the rhythms of the backwaters meet.',
-    image: 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=1600&q=85',
+    image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1593693397690-362cb9666fc2-1600.webp?alt=media&token=503e70f7-dd90-4b02-ae9e-4f28cb6da912',
     imageAlt: 'A houseboat on Kerala’s backwaters',
-    heroImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Fort_Kochi_Beach_Sunset_1.jpg/960px-Fort_Kochi_Beach_Sunset_1.jpg',
+    heroImage: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fkochi-sunset-960.webp?alt=media&token=89e1fac7-7898-4867-8dda-3efa64193ef9',
     label: 'Culture & coast',
     places: [
       {
@@ -24,7 +26,7 @@ export const destinations = [
         category: 'Waterfront landmark',
         duration: '30–60 min',
         description: 'See the iconic fishing nets along the harbor and take a walk by the water.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Chinese_Fishing_Nets_-_2.jpg/960px-Chinese_Fishing_Nets_-_2.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fchinese-fishing-nets-2-960.webp?alt=media&token=e4a42fae-7797-46cf-960a-c0e54b58735c',
         imageAlt: 'Chinese fishing nets at Fort Kochi',
         imageCredit: { author: 'Ingo Mehling', source: 'https://commons.wikimedia.org/wiki/File:Chinese_Fishing_Nets_-_2.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -37,7 +39,7 @@ export const destinations = [
         category: 'Beach & outdoors',
         duration: '1–2 hours',
         description: 'Stroll the seafront and leave time to linger by the coast.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Fort_Kochi_Beach_Sunset_1.jpg/960px-Fort_Kochi_Beach_Sunset_1.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fkochi-sunset-960.webp?alt=media&token=89e1fac7-7898-4867-8dda-3efa64193ef9',
         imageAlt: 'Sunset at Fort Kochi Beach',
         imageCredit: { author: 'Rangan Datta Wiki', source: 'https://commons.wikimedia.org/wiki/File:Fort_Kochi_Beach_Sunset_1.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -50,7 +52,7 @@ export const destinations = [
         category: 'Church',
         duration: '30–60 min',
         description: 'Visit one of Fort Kochi’s best-known historic churches.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Fort_Kochi_-_St._Francis_Church.jpg/960px-Fort_Kochi_-_St._Francis_Church.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Ffort-kochi-st-francis-church-960.webp?alt=media&token=094cd5d6-934b-43f9-86ea-e133ac73ca8f',
         imageAlt: 'The front of St. Francis Church in Fort Kochi',
         imageCredit: { author: 'Ingo Mehling', source: 'https://commons.wikimedia.org/wiki/File:Fort_Kochi_-_St._Francis_Church.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -63,7 +65,7 @@ export const destinations = [
         category: 'Church',
         duration: '30–60 min',
         description: 'Step inside this landmark basilica; check visiting hours before you go.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Santa_Cruz_Basilica_Kochi.jpg/960px-Santa_Cruz_Basilica_Kochi.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fsanta-cruz-basilica-kochi-960.webp?alt=media&token=5f6c8c43-9947-4d96-98f1-d496c7909b7e',
         imageAlt: 'Santa Cruz Basilica in Fort Kochi',
         imageCredit: { author: 'Ingo Mehling', source: 'https://commons.wikimedia.org/wiki/File:Santa_Cruz_Basilica_Kochi.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -76,7 +78,7 @@ export const destinations = [
         category: 'Palace',
         duration: '1–2 hours',
         description: 'Explore the palace and its collections; verify opening hours for your visit.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Mattancherry_Palace_DSC_0899.JPG/960px-Mattancherry_Palace_DSC_0899.JPG',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fmattancherry-palace-dsc-0899-960.webp?alt=media&token=28daa468-4e35-492c-a59f-eeab5e084ec7',
         imageAlt: 'Mattancherry Palace in Kochi',
         imageCredit: { author: 'Ranjith Siji', source: 'https://commons.wikimedia.org/wiki/File:Mattancherry_Palace_DSC_0899.JPG', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -89,7 +91,7 @@ export const destinations = [
         category: 'Synagogue',
         duration: '30–60 min',
         description: 'Visit this historic synagogue in Jew Town and check its visiting schedule ahead.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Kochi%2C_Paradesi_Synagogue%2C_Jew_Town%2C_Kerala%2C_India.jpg/960px-Kochi%2C_Paradesi_Synagogue%2C_Jew_Town%2C_Kerala%2C_India.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fkochi-paradesi-synagogue-jew-town-kerala-india-960.webp?alt=media&token=b640ffec-8d19-4aa7-8525-ecb10901ea2f',
         imageAlt: 'Paradesi Synagogue in Jew Town',
         imageCredit: { author: 'Vyacheslav Argenberg', source: 'https://commons.wikimedia.org/wiki/File:Kochi,_Paradesi_Synagogue,_Jew_Town,_Kerala,_India.jpg', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
       },
@@ -102,7 +104,7 @@ export const destinations = [
         category: 'Historic district',
         duration: '1–2 hours',
         description: 'Browse the heritage lanes, shops, and spice stores at an unhurried pace.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Jew_town%2C_Kochi_%2819598%29.jpg/960px-Jew_town%2C_Kochi_%2819598%29.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fjew-town-kochi-19598-960.webp?alt=media&token=4d515000-b732-4fb1-aad8-dab3a58d8096',
         imageAlt: 'Jew Town in Kochi',
         imageCredit: { author: 'Shyamal', source: 'https://commons.wikimedia.org/wiki/File:Jew_town,_Kochi_(19598).jpg', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/' },
       },
@@ -115,7 +117,7 @@ export const destinations = [
         category: 'Historic street',
         duration: '30–60 min',
         description: 'Walk the old street and explore its cafés, shops, and heritage façades.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Princess_street_in_fort_kochi_Kerela_india.jpg/960px-Princess_street_in_fort_kochi_Kerela_india.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fprincess-street-in-fort-kochi-kerela-india-960.webp?alt=media&token=14cfdb1c-6c74-491e-a093-6906b55a4df5',
         imageAlt: 'Princess Street in Fort Kochi',
         imageCredit: { author: 'Manishontop02', source: 'https://commons.wikimedia.org/wiki/File:Princess_street_in_fort_kochi_Kerela_india.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       },
@@ -128,7 +130,7 @@ export const destinations = [
         category: 'Performance',
         duration: '1–2 hours',
         description: 'The performance starts at 17:00; confirm current timings and booking details before you go.',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/0/05/Acteur_de_Kathakali_%28Kochi%2C_Inde%29_%2814219962516%29.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Facteur-de-kathakali-kochi-inde-14219962516-original.webp?alt=media&token=cef4df7b-5801-472e-93ae-31f59691c431',
         imageAlt: 'A Kathakali performer at the Cochin Cultural Centre',
         imageCredit: { author: 'Jean-Pierre Dalbéra', source: 'https://commons.wikimedia.org/wiki/File:Acteur_de_Kathakali_(Kochi,_Inde)_(14219962516).jpg', license: 'CC BY 2.0', licenseUrl: 'https://creativecommons.org/licenses/by/2.0/' },
       },
@@ -141,7 +143,7 @@ export const destinations = [
         category: 'Museum',
         duration: '1 hour',
         description: 'Add a museum visit to explore the region’s Indo-Portuguese heritage.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Bishop%27s_House%2C_Fort_Kochi.jpg/960px-Bishop%27s_House%2C_Fort_Kochi.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fbishop-s-house-fort-kochi-960.webp?alt=media&token=fad2d14b-71c9-41f4-8932-276d0ded0947',
         imageAlt: 'Bishop’s House in Fort Kochi, home to the Indo-Portuguese Museum',
         imageCredit: { author: 'Deepakp7', source: 'https://commons.wikimedia.org/wiki/File:Bishop%27s_House,_Fort_Kochi.jpg', license: 'Public domain', licenseUrl: 'https://commons.wikimedia.org/wiki/File:Bishop%27s_House,_Fort_Kochi.jpg' },
       },
@@ -154,7 +156,7 @@ export const destinations = [
         category: 'Historic site',
         duration: '30 min',
         description: 'A brief heritage stop; check local access before planning your visit.',
-        image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Dutch_Cemetery%2C_in_Fort_Kochi%2C_Kerala_01.jpg/960px-Dutch_Cemetery%2C_in_Fort_Kochi%2C_Kerala_01.jpg',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Fcommons%2Fdutch-cemetery-in-fort-kochi-kerala-01-960.webp?alt=media&token=71c52dc8-51bb-4fca-9e6f-d4e76da9f2de',
         imageAlt: 'Dutch Cemetery in Fort Kochi',
         imageCredit: { author: 'Pinakpani', source: 'https://commons.wikimedia.org/wiki/File:Dutch_Cemetery,_in_Fort_Kochi,_Kerala_01.jpg', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
       },
@@ -242,7 +244,7 @@ export const destinations = [
         category: 'Restaurant',
         duration: '1–2 hours',
         description: 'Keep this as a must-try meal stop; confirm current timings before visiting.',
-        image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1517248135467-4c7edcad34c4-900.webp?alt=media&token=d2a2078c-1642-4f7b-bae4-5b3325347e23',
         imageAlt: 'A restaurant interior with dining tables and warm lighting',
       },
     ],
@@ -256,7 +258,7 @@ export const destinations = [
     localCurrency: 'IDR',
     description: 'Lush landscapes, island mornings, and places to unwind.',
     overview: 'An island of temple courtyards, rice terraces, and long afternoons—best explored at a pace that leaves room to linger.',
-    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1600&q=85',
+    image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1537996194471-e657df975ab4-1600.webp?alt=media&token=afd67e08-6b21-4d6b-b7f9-957d11f8ec4f',
     imageAlt: 'A temple beside a lake in Bali',
     label: 'Nature & soul',
     places: [
@@ -269,7 +271,7 @@ export const destinations = [
         category: 'Nature',
         duration: '2–3 hours',
         description: 'Explore a shaded forest sanctuary in the heart of Ubud.',
-        image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1537996194471-e657df975ab4-900.webp?alt=media&token=ccb16456-afa0-4541-8f06-53913126ed3c',
         imageAlt: 'A temple beside a lake in Bali',
       },
       {
@@ -281,7 +283,7 @@ export const destinations = [
         category: 'Nature',
         duration: '1–2 hours',
         description: 'Take in the sculpted green terraces and surrounding valley.',
-        image: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1518548419970-58e3b4079ab2-900.webp?alt=media&token=e948a01a-77d9-474d-99d3-9bbde9b44720',
         imageAlt: 'Green rice fields in Bali',
       },
       {
@@ -293,7 +295,7 @@ export const destinations = [
         category: 'Culture',
         duration: '1–2 hours',
         description: 'Visit a revered water temple; remember to dress respectfully.',
-        image: 'https://images.unsplash.com/photo-1604999333679-b86d54738315?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1604999333679-b86d54738315-900.webp?alt=media&token=3222755c-d8bb-4f5a-942e-108fe3ba8473',
         imageAlt: 'A Balinese temple surrounded by greenery',
       },
       {
@@ -305,7 +307,7 @@ export const destinations = [
         category: 'Culture',
         duration: '2–3 hours',
         description: 'See the clifftop setting and plan around the sunset if it suits your day.',
-        image: 'https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1533104816931-20fa691ff6ca-900.webp?alt=media&token=997b4e96-9386-46f4-8665-627877949330',
         imageAlt: 'A dramatic coastline in Bali',
       },
       {
@@ -317,9 +319,42 @@ export const destinations = [
         category: 'Food & shops',
         duration: '1–2 hours',
         description: 'Pause for locally roasted coffee and a slower break while exploring Ubud.',
-        image: 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=900&q=85',
+        image: 'https://firebasestorage.googleapis.com/v0/b/traveldiy.firebasestorage.app/o/destination-images%2Funsplash%2F1559339352-11d035aa65de-900.webp?alt=media&token=02e8d61c-b0c5-4ad6-977a-8949fbe6ffd2',
         imageAlt: 'A table set for a meal',
       },
     ],
   },
 ]
+
+function kochiInterests(place) {
+  const text = `${place.name} ${place.group} ${place.category} ${place.description || ''}`.toLowerCase()
+  const interests = new Set()
+  if (/beach|coast|sea|waterfront|harbor|fishing net|sunset/.test(text)) interests.add('scenic')
+  if (/beach|coast|sea/.test(text)) interests.add('beaches')
+  if (/backwater|canal|houseboat/.test(text)) interests.add('backwaters')
+  if (/heritage|historic|church|palace|synagogue|museum|kathakali|fort|temple|culture/.test(text)) interests.add('culture')
+  if (/cafe|café|restaurant|food|meal/.test(text)) interests.add('food')
+  if (/nature|wildlife|forest|hill|waterfall|outdoor/.test(text)) interests.add('nature')
+  if (interests.size === 0) interests.add('culture')
+  return { ...place, regionId: 'kochi', interests: [...interests] }
+}
+
+const kochi = homepageDestinations.find((destination) => destination.id === 'kochi')
+
+export const keralaTripDestination = {
+  ...kochi,
+  id: 'kerala',
+  name: 'Kerala',
+  homepageName: undefined,
+  homepagePath: undefined,
+  description: 'A complete Kerala journey shaped around the places and experiences you love.',
+  overview: 'Build one connected, day-by-day trip across Kerala’s coast, backwaters, hills, and heritage.',
+  label: 'Coast, nature & culture',
+  places: [
+    ...kochi.places.map(kochiInterests),
+    ...keralaAdditionalPlaces,
+  ],
+}
+
+export { homepageDestinations }
+export const destinations = [...homepageDestinations, keralaTripDestination]

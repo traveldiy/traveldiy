@@ -3,8 +3,9 @@ import { createServer } from 'node:http'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations } from '../src/destinations.js'
 import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
-import { buildPrompt, itinerarySchema, validateItinerary } from './itinerary.js'
+import { buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
+import { parseKeralaPlanRequest } from './keralaPlan.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -129,7 +130,7 @@ function parseRequest(body) {
   return { destination, stay, placeIds, days, travelers, transport: body.transport, dietPreference: body.dietPreference, startTime: body.startTime }
 }
 
-async function callOpenAI(prompt) {
+async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel_itinerary') {
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
@@ -142,9 +143,9 @@ async function callOpenAI(prompt) {
       text: {
         format: {
           type: 'json_schema',
-          name: 'travel_itinerary',
+          name: schemaName,
           strict: true,
-          schema: itinerarySchema,
+          schema,
         },
       },
     }),
@@ -194,6 +195,19 @@ async function handlePlan(request, response) {
   send(response, 200, { itinerary, model: MODEL }, request)
 }
 
+async function handleKeralaPlan(request, response) {
+  if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
+  const uid = await authenticate(request)
+  const input = parseKeralaPlanRequest(await readJson(request))
+  checkRateLimit(uid)
+  const raw = await callOpenAI(buildKeralaPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary')
+  const itinerary = validateKeralaItinerary(raw, input)
+  if (!itinerary) {
+    throw new HttpError(502, 'The AI plan did not fit the selected trip length and places. Please adjust your preferences and try again.')
+  }
+  send(response, 200, { itinerary, model: MODEL }, request)
+}
+
 const lookupRoutes = {
   '/api/stays/recommend': recommendStays,
   '/api/stays/lookup': lookupStay,
@@ -219,6 +233,7 @@ async function handleWeather(request, response) {
   try {
     const result = await fetchForecaWeather({
       destinationId: searchParams.get('destinationId'),
+      regionId: searchParams.get('regionId') || undefined,
       startDate: searchParams.get('startDate'),
       days: Number(searchParams.get('days')),
     })
@@ -262,6 +277,8 @@ export async function handler(request, response) {
       await handleWeather(request, response)
     } else if (request.method === 'POST' && pathname === '/api/plan') {
       await handlePlan(request, response)
+    } else if (request.method === 'POST' && pathname === '/api/kerala-plan') {
+      await handleKeralaPlan(request, response)
     } else if (request.method === 'POST' && lookupRoutes[pathname]) {
       await handleLookup(request, response, lookupRoutes[pathname])
     } else {

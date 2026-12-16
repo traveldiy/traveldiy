@@ -3,7 +3,7 @@ import PlaceDetailsModal from './PlaceDetailsModal'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import WeatherBackdrop from './WeatherBackdrop'
-import { defaultWeather, fetchWeather } from './weather'
+import { defaultWeather, fetchItineraryWeather } from './weather'
 import { nightStaysFor } from './savedPlan'
 import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, readWorkingItinerary, writePlannerReturn, writeWorkingItinerary } from './itineraryStorage'
 import { weatherIcons } from './weather'
@@ -36,6 +36,11 @@ function dateAtOffset(date, offset) {
   const result = new Date(`${date}T00:00:00Z`)
   result.setUTCDate(result.getUTCDate() + offset)
   return result.toISOString().slice(0, 10)
+}
+
+function weatherRegionForDay(day, destinationId, placeById) {
+  if (destinationId !== 'kerala') return destinationId
+  return day.stops.map((stop) => placeById.get(stop.placeId)?.regionId).find(Boolean)
 }
 
 function StayStep({ stay, title, transport, step }) {
@@ -71,9 +76,13 @@ export default function WorkingItinerary({ destination }) {
   const placeById = useMemo(() => new Map(destination.places.map((place) => [place.id, place])), [destination.places])
   const nights = useMemo(() => nightStaysFor(itinerary?.stayState, itinerary?.days || 0), [itinerary])
   const weatherByDate = useMemo(
-    () => new Map((weather.daily || []).map((day) => [day.date, day])),
+    () => new Map((weather.daily || []).map((day) => [`${day.regionId}:${day.date}`, day])),
     [weather.daily],
   )
+  const missingDayForecast = itinerary?.schedule.some((day, dayIndex) => {
+    const regionId = weatherRegionForDay(day, destination.id, placeById)
+    return !regionId || !weatherByDate.has(`${regionId}:${dateAtOffset(itinerary.startDate, dayIndex)}`)
+  }) || false
   const completed = new Set(itinerary?.completedPlaceIds || [])
   const completedCount = itinerary?.schedule.flatMap((day) => day.stops).filter((stop) => completed.has(stop.placeId)).length || 0
   const totalStops = itinerary?.placeIds.length || 0
@@ -89,9 +98,16 @@ export default function WorkingItinerary({ destination }) {
       return undefined
     }
 
+    const regionIds = destination.id === 'kerala'
+      ? [...new Set(itinerary.schedule
+        .map((day) => weatherRegionForDay(day, destination.id, placeById))
+        .filter(Boolean))]
+      : []
+
     const controller = new AbortController()
-    fetchWeather({
+    fetchItineraryWeather({
       destinationId: destination.id,
+      regionIds,
       startDate: itinerary.startDate,
       days: itinerary.days,
     }, controller.signal)
@@ -107,7 +123,7 @@ export default function WorkingItinerary({ destination }) {
       })
 
     return () => controller.abort()
-  }, [destination.id, itinerary?.startDate, itinerary?.days])
+  }, [destination.id, itinerary?.startDate, itinerary?.days, placeById])
 
   function markVisited(placeId) {
     if (!itinerary) return
@@ -181,11 +197,14 @@ export default function WorkingItinerary({ destination }) {
                 {weather.source === 'forecast' && (
                   <p className="working-weather-note">
                     Weather wallpaper by <a href="https://www.foreca.com/" target="_blank" rel="noreferrer">Foreca</a>
-                    {weather.daily.length < itinerary.days && ' · Forecasts are limited to 14 days ahead.'}
+                    {missingDayForecast && ' · Forecasts are limited to 14 days ahead.'}
                   </p>
                 )}
                 {weather.source === 'unavailable' && (
                   <p className="working-weather-note">Foreca forecasts are available up to 14 days ahead.</p>
+                )}
+                {weather.source === 'regional' && (
+                  <p className="working-weather-note">Weather can vary across Kerala; check a local forecast for each area.</p>
                 )}
                 {weather.source === 'error' && (
                   <p className="working-weather-note" role="alert">Weather wallpaper unavailable: {weatherError}</p>
@@ -215,7 +234,8 @@ export default function WorkingItinerary({ destination }) {
               {itinerary.schedule.map((day, dayIndex) => {
                 const startStay = stayForDay(nights, dayIndex, true)
                 const endStay = stayForDay(nights, dayIndex, false)
-                const dayWeather = weatherByDate.get(dateAtOffset(itinerary.startDate, dayIndex))
+                const dayRegionId = weatherRegionForDay(day, destination.id, placeById)
+                const dayWeather = weatherByDate.get(`${dayRegionId}:${dateAtOffset(itinerary.startDate, dayIndex)}`)
                 return (
                   <section className={`working-day${dayWeather ? ' has-day-weather' : ''}`} key={`${day.label}-${dayIndex}`}>
                     {dayWeather && <WeatherBackdrop condition={dayWeather.condition} />}
@@ -231,6 +251,8 @@ export default function WorkingItinerary({ destination }) {
                         </span>
                       )}
                     </header>
+                    {day.travelNote && <p className="working-day-travel-note">{day.travelNote}</p>}
+                    {day.overnightArea && <p className="working-day-overnight-note">Overnight around <strong>{day.overnightArea}</strong></p>}
                     <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
                       <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
                       {day.stops.map((stop, stopIndex) => {

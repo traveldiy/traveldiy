@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import { keralaOutline } from './keralaOutline'
+import { keralaRegions } from './keralaRegions'
 import './KeralaMap.css'
 
 const VIEWBOX_WIDTH = 760
@@ -27,100 +28,49 @@ const outlinePath = ring.map(([lng, lat], index) => {
   return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
 }).join(' ') + ' Z'
 
-const locations = [
-  {
-    id: 'kochi',
-    name: 'Kochi',
-    description: 'Heritage lanes, waterfront sunsets, and Kerala flavors.',
-    coordinates: [9.9312, 76.2673],
-    pin: { x: 215, y: 440 },
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Fort_Kochi_Beach_Sunset_1.jpg/330px-Fort_Kochi_Beach_Sunset_1.jpg',
-    imageAlt: 'Sunset at Fort Kochi Beach',
-    imageCredit: 'Rangan Datta Wiki',
-    imageSource: 'https://commons.wikimedia.org/wiki/File:Fort_Kochi_Beach_Sunset_1.jpg',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    destinationId: 'kochi',
-    live: true,
-  },
-  {
-    id: 'munnar',
-    name: 'Munnar',
-    description: 'Tea-covered hills and cool mountain air.',
-    coordinates: [10.0889, 77.0595],
-    pin: { x: 625, y: 330 },
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Munnar_-_Tea_Plantations.jpg/330px-Munnar_-_Tea_Plantations.jpg',
-    imageAlt: 'Tea plantations in Munnar',
-    imageCredit: 'Ingo Mehling',
-    imageSource: 'https://commons.wikimedia.org/wiki/File:Munnar_-_Tea_Plantations.jpg',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    live: false,
-  },
-  {
-    id: 'trivandrum',
-    name: 'Trivandrum',
-    description: 'Temple architecture and a lively coastal capital.',
-    coordinates: [8.5241, 76.9366],
-    pin: { x: 410, y: 670 },
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Padmanabhaswamy_Temple%2C_Thiruvananthapuram%2C_Kerala.jpg/330px-Padmanabhaswamy_Temple%2C_Thiruvananthapuram%2C_Kerala.jpg',
-    imageAlt: 'Padmanabhaswamy Temple in Thiruvananthapuram',
-    imageCredit: 'SpeakingArch',
-    imageSource: 'https://commons.wikimedia.org/wiki/File:Padmanabhaswamy_Temple,_Thiruvananthapuram,_Kerala.jpg',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    live: false,
-  },
-  {
-    id: 'varkala',
-    name: 'Varkala',
-    description: 'Clifftop views, beach days, and slow sunsets.',
-    coordinates: [8.7379, 76.7163],
-    pin: { x: 620, y: 545 },
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Varkala_Beach%2C_Varkala%2C_Kerala.jpg/330px-Varkala_Beach%2C_Varkala%2C_Kerala.jpg',
-    imageAlt: 'Varkala Beach in Kerala',
-    imageCredit: 'Devender Goyal',
-    imageSource: 'https://commons.wikimedia.org/wiki/File:Varkala_Beach,_Varkala,_Kerala.jpg',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    live: false,
-  },
-  {
-    id: 'wayanad',
-    name: 'Wayanad',
-    description: 'Forest trails, waterfalls, and green highlands.',
-    coordinates: [11.6854, 76.132],
-    pin: { x: 215, y: 155 },
-    image: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Soochipara_Falls%2C_Wayanad_Kerala%2C_2013_%28Landscape%29.jpeg/330px-Soochipara_Falls%2C_Wayanad_Kerala%2C_2013_%28Landscape%29.jpeg',
-    imageAlt: 'Soochipara Falls in Wayanad',
-    imageCredit: 'Yjenith',
-    imageSource: 'https://commons.wikimedia.org/wiki/File:Soochipara_Falls,_Wayanad_Kerala,_2013_(Landscape).jpeg',
-    license: 'CC BY-SA 3.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
-    live: false,
-  },
-].map((location) => ({
-  ...location,
-  point: project(location.coordinates[1], location.coordinates[0]),
-}))
+const locations = keralaRegions.map((location) => {
+  const point = project(location.coordinates[1], location.coordinates[0])
+  const offset = location.pinOffset ?? { x: 0, y: 0 }
+
+  return {
+    ...location,
+    point,
+    pin: { x: point.x + offset.x, y: point.y + offset.y },
+  }
+})
 
 function connectorPath(location) {
   const { point, pin } = location
   const direction = pin.x > point.x ? 1 : -1
-  const endY = pin.y + 6
+  const endY = pin.y
   return `M${point.x.toFixed(1)},${point.y.toFixed(1)} C${(point.x + direction * 34).toFixed(1)},${(point.y + 28).toFixed(1)} ${(pin.x - direction * 24).toFixed(1)},${(endY - 30).toFixed(1)} ${pin.x},${endY}`
 }
 
-export default function KeralaMap() {
-  const [selectedLocation, setSelectedLocation] = useState(null)
+export default function KeralaMap({ initialRegionIds = [] }) {
+  const [selectedRegionIds, setSelectedRegionIds] = useState(() => (
+    initialRegionIds.filter((id) => keralaRegions.some((region) => region.id === id))
+  ))
 
-  const openLocation = (location) => {
-    if (location.live) {
-      window.location.hash = `#/plan/${location.destinationId}`
-      return
-    }
+  useLayoutEffect(() => {
+    const resetScroll = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    resetScroll()
+    const frame = window.requestAnimationFrame(resetScroll)
+    return () => window.cancelAnimationFrame(frame)
+  }, [])
 
-    setSelectedLocation(location)
+  const toggleRegion = (id) => {
+    setSelectedRegionIds((current) => (
+      current.includes(id)
+        ? current.filter((regionId) => regionId !== id)
+        : [...current, id]
+    ))
+  }
+
+  const buildTrip = () => {
+    const query = selectedRegionIds.length
+      ? `?${new URLSearchParams({ areas: selectedRegionIds.join(',') })}`
+      : ''
+    window.location.hash = `#/kerala-trip${query}`
   }
 
   return (
@@ -131,8 +81,8 @@ export default function KeralaMap() {
           <a className="kerala-map-back" href="/#destinations">← All destinations</a>
           <header className="kerala-map-heading">
             <p className="kerala-map-eyebrow">EXPLORE GOD’S OWN COUNTRY</p>
-            <h1>Find your <em>Kerala.</em></h1>
-            <p>Pick a dangling photo pin to find the place that feels like your kind of journey.</p>
+            <h1>Make it a <em>Kerala trip.</em></h1>
+            <p>Mark any must-visit areas. Next, we’ll build one complete day-by-day trip around your dates and interests.</p>
           </header>
 
           <section className="kerala-map-layout" aria-label="Kerala destinations">
@@ -146,12 +96,10 @@ export default function KeralaMap() {
                 role="img"
                 aria-label="Hand-drawn outline of Kerala with five photo pins"
               >
-                <path className="kerala-outline-shadow" d={outlinePath} />
                 <path className="kerala-outline" d={outlinePath} />
-                <path className="kerala-outline-detail" d={outlinePath} />
                 <text className="kerala-map-state-label" x="350" y="365">KERALA</text>
                 <text className="kerala-map-state-subtitle" x="350" y="388">INDIA</text>
-                {locations.map((location) => (
+                {locations.filter((location) => location.pinOffset).map((location) => (
                   <g key={location.id}>
                     <path className="kerala-dangle-string" d={connectorPath(location)} />
                     <circle className="kerala-pin-anchor" cx={location.point.x} cy={location.point.y} r="5" />
@@ -159,64 +107,64 @@ export default function KeralaMap() {
                 ))}
               </svg>
 
-              {locations.map((location) => (
-                <button
-                  className={`kerala-photo-pin${location.live ? ' is-live' : ''}`}
-                  key={location.id}
-                  type="button"
-                  style={{
-                    '--pin-x': `${(location.pin.x / VIEWBOX_WIDTH) * 100}%`,
-                    '--pin-y': `${(location.pin.y / VIEWBOX_HEIGHT) * 100}%`,
-                  }}
-                  onClick={() => openLocation(location)}
-                  aria-label={`${location.name}: ${location.live ? 'Open destination planner' : 'Planner coming soon'}`}
-                >
-                  <span className="kerala-photo-pin-label">{location.name}</span>
-                  <span className="kerala-photo-pin-head"><img src={location.image} alt="" /></span>
-                  <span className="kerala-photo-pin-tail" aria-hidden="true" />
-                </button>
-              ))}
-
-              {selectedLocation && (
-                <div className="kerala-pin-preview" role="status" aria-live="polite">
+              {locations.map((location) => {
+                const isSelected = selectedRegionIds.includes(location.id)
+                return (
                   <button
-                    className="kerala-pin-preview-close"
+                    className={`kerala-photo-pin${location.live ? ' is-live' : ''}${isSelected ? ' is-selected' : ''}`}
+                    key={location.id}
                     type="button"
-                    onClick={() => setSelectedLocation(null)}
-                    aria-label="Close destination preview"
+                    style={{
+                      '--pin-x': `${(location.pin.x / VIEWBOX_WIDTH) * 100}%`,
+                      '--pin-y': `${(location.pin.y / VIEWBOX_HEIGHT) * 100}%`,
+                    }}
+                    onClick={() => toggleRegion(location.id)}
+                    aria-label={`${isSelected ? 'Remove' : 'Add'} ${location.name} ${isSelected ? 'from' : 'to'} your Kerala trip`}
+                    aria-pressed={isSelected}
                   >
-                    ×
+                    <span className="kerala-photo-pin-label">{location.name}</span>
+                    <span className="kerala-photo-pin-head">
+                      <img src={location.image} alt="" />
+                      <span className="kerala-photo-pin-selection" aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                    </span>
+                    <span className="kerala-photo-pin-tail" aria-hidden="true" />
                   </button>
-                  <img src={selectedLocation.image} alt={selectedLocation.imageAlt} />
-                  <span>
-                    <strong>{selectedLocation.name}</strong>
-                    <small>Planner coming soon</small>
-                  </span>
-                </div>
-              )}
+                )
+              })}
             </div>
 
             <aside className="kerala-map-sidebar">
-              <p className="kerala-map-sidebar-label">PICK YOUR PLACE</p>
-              <h2>Five ways to <em>find Kerala.</em></h2>
-              <p className="kerala-map-hint">Kochi is ready to explore. More destination guides are on the way.</p>
+              <p className="kerala-map-sidebar-label">SET YOUR PRIORITIES</p>
+              <h2>Pick your <em>must-visits.</em></h2>
+              <p className="kerala-map-hint">These are optional priorities, not separate itineraries. The trip planner can add other Kerala places that fit your interests.</p>
               <div className="kerala-map-locations">
                 {locations.map((location) => (
-                  <button
-                    className="kerala-map-location"
-                    key={location.id}
-                    type="button"
-                    onClick={() => openLocation(location)}
-                    aria-label={`${location.name}: ${location.live ? 'Open destination planner' : 'Planner coming soon'}`}
-                  >
-                    <img src={location.image} alt="" loading="lazy" />
-                    <span className="kerala-map-location-copy">
-                      <strong>{location.name}</strong>
-                      <small>{location.live ? 'Explore destination' : 'Coming soon'}</small>
-                    </span>
-                    <span className={`kerala-map-location-dot${location.live ? ' is-live' : ''}`} aria-hidden="true" />
-                  </button>
+                  <div className="kerala-map-region" key={location.id}>
+                    <button
+                      className={`kerala-map-location${selectedRegionIds.includes(location.id) ? ' is-selected' : ''}`}
+                      type="button"
+                      onClick={() => toggleRegion(location.id)}
+                      aria-label={`${selectedRegionIds.includes(location.id) ? 'Remove' : 'Add'} ${location.name} ${selectedRegionIds.includes(location.id) ? 'from' : 'to'} your Kerala trip`}
+                      aria-pressed={selectedRegionIds.includes(location.id)}
+                    >
+                      <img src={location.image} alt="" loading="lazy" />
+                      <span className="kerala-map-location-copy">
+                        <strong>{location.name}</strong>
+                        <small>{selectedRegionIds.includes(location.id) ? 'Must-visit area' : 'Optional area'}</small>
+                      </span>
+                      <span className="kerala-map-location-mark" aria-hidden="true">{selectedRegionIds.includes(location.id) ? '✓' : '+'}</span>
+                    </button>
+                    {location.live && <a className="kerala-map-explore-link" href={`#/plan/${location.destinationId}`}>Explore Kochi planner →</a>}
+                  </div>
                 ))}
+              </div>
+              <div className="kerala-map-trip-action">
+                <p>{selectedRegionIds.length === 0
+                  ? 'No must-visits? The planner can choose places from your interests.'
+                  : `${selectedRegionIds.length} must-visit ${selectedRegionIds.length === 1 ? 'area' : 'areas'}`}</p>
+                <button type="button" onClick={buildTrip}>
+                  Plan my full trip <span aria-hidden="true">→</span>
+                </button>
               </div>
             </aside>
           </section>

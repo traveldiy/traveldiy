@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { destinations } from '../src/destinations.js'
+import { destinations, keralaTripDestination } from '../src/destinations.js'
 import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
 
 const destination = destinations.find((item) => item.id === 'kochi')
@@ -67,6 +67,24 @@ test('rejects duplicate or unknown itinerary stops', () => {
     placeIds: ['unknown-place'],
     schedule: [{ label: 'Day one', stops: [{ placeId: 'unknown-place' }] }],
   }), destination), null)
+})
+
+test('preserves selected Kerala must-visit places that belong to selected areas', () => {
+  const saved = normalizeWorkingItinerary({
+    ...trip(),
+    destinationId: 'kerala',
+    placeIds: ['varkala-cliff'],
+    schedule: [{
+      label: 'Day one',
+      stops: [{ placeId: 'varkala-cliff', startTime: '09:00', tip: 'Check local conditions.' }],
+    }],
+    tripPreferences: {
+      requiredRegionIds: ['varkala'],
+      mustVisitPlaceIds: ['varkala-cliff', 'fort-kochi-beach', 'not-a-place'],
+    },
+  }, keralaTripDestination)
+
+  assert.deepEqual(saved.tripPreferences.mustVisitPlaceIds, ['varkala-cliff'])
 })
 
 test('creates a Google Maps directions link in the trip travel mode', () => {

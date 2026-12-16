@@ -43,9 +43,43 @@ test('requests and filters Foreca daily forecast data for a known destination', 
   assert.equal(result.forecast[0].low, 23)
 })
 
+test('requests Kerala weather from the selected region coordinates', async () => {
+  let requestUrl
+  const destination = destinations.find((item) => item.id === 'kerala')
+  const munnarPlaces = destination.places.filter((place) => place.regionId === 'munnar')
+  const lat = munnarPlaces.reduce((sum, place) => sum + place.lat, 0) / munnarPlaces.length
+  const lng = munnarPlaces.reduce((sum, place) => sum + place.lng, 0) / munnarPlaces.length
+
+  await fetchForecaWeather(
+    { destinationId: 'kerala', regionId: 'munnar', startDate: '2026-12-16', days: 1 },
+    {
+      apiKey: 'test-key',
+      now,
+      fetchImpl: async (url) => {
+        requestUrl = new URL(url)
+        return {
+          ok: true,
+          json: async () => ({
+            forecast: [{ date: '2026-12-16', symbol: 'd230', maxTemp: 20, minTemp: 12 }],
+          }),
+        }
+      },
+    },
+  )
+
+  assert.equal(requestUrl.pathname, `/api/v1/forecast/daily/${lng},${lat}`)
+})
+
 test('rejects invalid requests and does not call Foreca outside its forecast window', async () => {
   await assert.rejects(
     fetchForecaWeather({ destinationId: 'unknown', startDate: '2026-12-16', days: 2 }, { now }),
+    (error) => error instanceof ForecaWeatherError && error.status === 400,
+  )
+  await assert.rejects(
+    fetchForecaWeather(
+      { destinationId: 'kerala', regionId: 'unknown', startDate: '2026-12-16', days: 1 },
+      { now },
+    ),
     (error) => error instanceof ForecaWeatherError && error.status === 400,
   )
   await assert.rejects(

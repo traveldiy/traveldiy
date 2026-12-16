@@ -1,0 +1,688 @@
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Arrow, Star } from './Icons'
+import { useAuth } from './AuthContext'
+import { appCheckHeaders, auth } from './firebase'
+import Itinerary from './Itinerary'
+import PlaceDetailsModal from './PlaceDetailsModal'
+import SiteFooter from './SiteFooter'
+import SiteHeader from './SiteHeader'
+import { keralaTripDestination } from './destinations'
+import { keralaRegions } from './keralaRegions'
+import { defaultWeather, fetchItineraryWeather } from './weather'
+import {
+  normalizeWorkingItinerary,
+  readKeralaFavoritePlaceIds,
+  readKeralaPlannerDraft,
+  readPlannerReturn,
+  readWorkingItinerary,
+  scheduleFromDraft,
+  writeKeralaFavoritePlaceIds,
+  writeKeralaPlannerDraft,
+  writePlannerReturn,
+  writeWorkingItinerary,
+} from './itineraryStorage'
+import { keralaInterests, keralaPlanningAreas } from './keralaPlaces'
+import './KeralaTripPlanner.css'
+
+const dietOptions = [
+  { value: 'ANY', label: 'No preference' },
+  { value: 'VEGETARIAN', label: 'Vegetarian' },
+  { value: 'PURE_VEGETARIAN', label: 'Pure vegetarian' },
+  { value: 'VEGAN', label: 'Vegan' },
+]
+
+const paceOptions = [
+  { value: 'relaxed', label: 'Relaxed', detail: 'More breathing room' },
+  { value: 'balanced', label: 'Balanced', detail: 'A few stops each day' },
+  { value: 'packed', label: 'Active', detail: 'Make the most of each day' },
+]
+
+const areaGuideDescriptions = {
+  alappuzha: 'Backwater cruises, houseboats, and laid-back beaches.',
+}
+
+function todayAsInputDate() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function dateLabel(date, dayOffset) {
+  const parsedDate = new Date(`${date}T12:00:00`)
+  parsedDate.setDate(parsedDate.getDate() + dayOffset)
+  return new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(parsedDate)
+}
+
+function dateAtOffset(date, offset) {
+  const result = new Date(`${date}T00:00:00Z`)
+  result.setUTCDate(result.getUTCDate() + offset)
+  return result.toISOString().slice(0, 10)
+}
+
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsedDate = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === value
+}
+
+function sanitizePlannerDraft(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const days = Number(value.days)
+  const travelers = Number(value.travelers)
+  return {
+    days: Number.isInteger(days) && days >= 1 && days <= 14 ? String(days) : undefined,
+    startDate: validDate(value.startDate) ? value.startDate : undefined,
+    startTime: typeof value.startTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value.startTime) ? value.startTime : undefined,
+    travelers: Number.isInteger(travelers) && travelers >= 1 && travelers <= 30 ? String(travelers) : undefined,
+    transport: ['DRIVE', 'TRANSIT'].includes(value.transport) ? value.transport : undefined,
+    dietPreference: dietOptions.some((option) => option.value === value.dietPreference) ? value.dietPreference : undefined,
+    selectedInterests: Array.isArray(value.selectedInterests)
+      ? [...new Set(value.selectedInterests.filter((id) => keralaInterests.some((interest) => interest.id === id)))]
+      : undefined,
+    requiredRegionIds: Array.isArray(value.requiredRegionIds)
+      ? [...new Set(value.requiredRegionIds.filter((id) => keralaPlanningAreas.some((area) => area.id === id)))]
+      : undefined,
+    pace: ['relaxed', 'balanced', 'packed'].includes(value.pace) ? value.pace : undefined,
+    startArea: keralaPlanningAreas.some((area) => area.id === value.startArea) ? value.startArea : undefined,
+    endArea: keralaPlanningAreas.some((area) => area.id === value.endArea) ? value.endArea : undefined,
+  }
+}
+
+function restoreDraft() {
+  try {
+    const plannerState = sanitizePlannerDraft(readKeralaPlannerDraft())
+    const favoritePlaceIds = readKeralaFavoritePlaceIds()
+    const stored = readPlannerReturn('kerala') || readWorkingItinerary('kerala')
+    const itinerary = normalizeWorkingItinerary(stored, keralaTripDestination)
+    if (!itinerary) return {
+      itinerary: null,
+      draft: null,
+      plannerState,
+      favoritePlaceIds,
+      draftNeedsRefresh: false,
+      error: '',
+    }
+
+    const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+    const draft = itinerary.schedule.map((day) => ({
+      label: day.label,
+      theme: day.theme,
+      travelNote: day.travelNote,
+      overnightArea: day.overnightArea,
+      places: day.stops.map((stop) => placeById.get(stop.placeId)),
+      stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, { startTime: stop.startTime, tip: stop.tip }])),
+    }))
+    const previousFavorites = itinerary.tripPreferences?.mustVisitPlaceIds || []
+    const draftNeedsRefresh = favoritePlaceIds !== null &&
+      [...favoritePlaceIds].sort().join(',') !== [...previousFavorites].sort().join(',')
+    return { itinerary, draft, plannerState, favoritePlaceIds, draftNeedsRefresh, error: '' }
+  } catch (error) {
+    console.error('Could not restore Kerala itinerary', error)
+    return {
+      itinerary: null,
+      draft: null,
+      plannerState: null,
+      favoritePlaceIds: null,
+      draftNeedsRefresh: false,
+      error: 'Could not restore the saved Kerala itinerary from this device.',
+    }
+  }
+}
+
+export default function KeralaTripPlanner({ initialRegionIds = [] }) {
+  const { user, loading: authLoading, error: authError } = useAuth()
+  const [restored] = useState(restoreDraft)
+  const [days, setDays] = useState(restored.plannerState?.days || String(restored.itinerary?.days || 5))
+  const [startDate, setStartDate] = useState(restored.plannerState?.startDate || restored.itinerary?.startDate || todayAsInputDate())
+  const [startTime, setStartTime] = useState(restored.plannerState?.startTime || restored.itinerary?.startTime || '09:00')
+  const [travelers, setTravelers] = useState(restored.plannerState?.travelers || String(restored.itinerary?.travelers || 2))
+  const [transport, setTransport] = useState(restored.plannerState?.transport || restored.itinerary?.transport || 'DRIVE')
+  const [dietPreference, setDietPreference] = useState(restored.plannerState?.dietPreference || restored.itinerary?.dietPreference || 'ANY')
+  const [selectedInterests, setSelectedInterests] = useState(
+    restored.plannerState?.selectedInterests
+      ? restored.plannerState.selectedInterests
+      : restored.itinerary?.tripPreferences?.interests?.length
+      ? restored.itinerary.tripPreferences.interests
+      : ['scenic', 'beaches'],
+  )
+  const [requiredRegionIds, setRequiredRegionIds] = useState(
+    restored.plannerState?.requiredRegionIds || restored.itinerary?.tripPreferences?.requiredRegionIds || initialRegionIds,
+  )
+  const [mustVisitPlaceIds, setMustVisitPlaceIds] = useState(() => {
+    const placeIds = restored.favoritePlaceIds ?? restored.itinerary?.tripPreferences?.mustVisitPlaceIds ?? []
+    return placeIds.filter((id) => {
+      const place = keralaTripDestination.places.find((item) => item.id === id)
+      return place && requiredRegionIds.includes(place.regionId)
+    })
+  })
+  const [pace, setPace] = useState(restored.plannerState?.pace || restored.itinerary?.tripPreferences?.pace || 'balanced')
+  const [startArea, setStartArea] = useState(restored.plannerState?.startArea || restored.itinerary?.tripPreferences?.startArea || 'kochi')
+  const [endArea, setEndArea] = useState(restored.plannerState?.endArea || restored.itinerary?.tripPreferences?.endArea || 'trivandrum')
+  const [draft, setDraft] = useState(restored.draft)
+  const [aiExtra, setAiExtra] = useState(restored.itinerary?.aiExtra || null)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [generationError, setGenerationError] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [detailPlace, setDetailPlace] = useState(null)
+  const [hasSavedItinerary, setHasSavedItinerary] = useState(Boolean(restored.itinerary))
+  const [draftNeedsRefresh, setDraftNeedsRefresh] = useState(restored.draftNeedsRefresh)
+  const [weather, setWeather] = useState(defaultWeather)
+  const [weatherError, setWeatherError] = useState('')
+  const itineraryRegionIds = useMemo(
+    () => [...new Set((draft || []).flatMap((day) => day.places
+      .map((place) => place.regionId)
+      .filter(Boolean)))],
+    [draft],
+  )
+  const weatherByDate = useMemo(
+    () => new Map((weather.daily || []).map((day) => [`${day.regionId}:${day.date}`, day])),
+    [weather.daily],
+  )
+  const missingDayForecast = draft?.some((day, dayIndex) => {
+    const regionId = day.places.map((place) => place.regionId).find(Boolean)
+    return !regionId || !weatherByDate.has(`${regionId}:${dateAtOffset(startDate, dayIndex)}`)
+  }) || false
+
+  useLayoutEffect(() => {
+    const resetScroll = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    resetScroll()
+    const frame = window.requestAnimationFrame(resetScroll)
+    return () => window.cancelAnimationFrame(frame)
+  }, [])
+
+  useEffect(() => {
+    if (!draft) {
+      setWeather(defaultWeather)
+      setWeatherError('')
+      return undefined
+    }
+
+    const controller = new AbortController()
+    setWeather({ ...defaultWeather, source: 'loading', daily: [] })
+    fetchItineraryWeather({
+      destinationId: 'kerala',
+      regionIds: itineraryRegionIds,
+      startDate,
+      days: draft.length,
+    }, controller.signal)
+      .then((result) => {
+        setWeather(result)
+        setWeatherError('')
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setWeather({ ...defaultWeather, source: 'error', daily: [] })
+          setWeatherError(error.message)
+        }
+      })
+
+    return () => controller.abort()
+  }, [draft, startDate, itineraryRegionIds])
+
+  function toggleInterest(id) {
+    setSelectedInterests((current) => (
+      current.includes(id)
+        ? current.filter((interest) => interest !== id)
+        : [...current, id]
+    ))
+    setDraft(null)
+  }
+
+  function toggleRequiredRegion(id) {
+    const removing = requiredRegionIds.includes(id)
+    setRequiredRegionIds((current) => (
+      current.includes(id)
+        ? current.filter((regionId) => regionId !== id)
+        : [...current, id]
+    ))
+    if (removing) {
+      const areaPlaceIds = new Set(keralaTripDestination.places
+        .filter((place) => place.regionId === id)
+        .map((place) => place.id))
+      const nextPlaceIds = mustVisitPlaceIds.filter((placeId) => !areaPlaceIds.has(placeId))
+      setMustVisitPlaceIds(nextPlaceIds)
+      try {
+        writeKeralaFavoritePlaceIds(nextPlaceIds)
+      } catch (error) {
+        console.error('Could not update Kerala favorite places', error)
+        setGenerationError('Could not update your favorite places on this device.')
+      }
+    }
+    if (draft) setDraftNeedsRefresh(true)
+    setDraft(null)
+  }
+
+  function removeFavoritePlace(id) {
+    const nextPlaceIds = mustVisitPlaceIds.filter((placeId) => placeId !== id)
+    setMustVisitPlaceIds(nextPlaceIds)
+    setDraft(null)
+    setDraftNeedsRefresh(false)
+    try {
+      writeKeralaFavoritePlaceIds(nextPlaceIds)
+    } catch (error) {
+      console.error('Could not update Kerala favorite places', error)
+      setGenerationError('Could not update your favorite places on this device.')
+    }
+  }
+
+  function currentWorkingItinerary() {
+    if (!draft) return null
+    const schedule = scheduleFromDraft(draft)
+    const placeIds = schedule.flatMap((day) => day.stops.map((stop) => stop.placeId))
+    return normalizeWorkingItinerary({
+      version: 1,
+      destinationId: 'kerala',
+      tripKey: `kerala:${startDate}:${schedule.length}:${placeIds.join(',')}`,
+      startDate,
+      startTime,
+      days: schedule.length,
+      travelers: Number(travelers),
+      transport,
+      dietPreference,
+      placeIds,
+      schedule,
+      tripPreferences: { interests: selectedInterests, requiredRegionIds, mustVisitPlaceIds, pace, startArea, endArea },
+      stayChoice: { mode: 'need', tier: '4-star', own: null },
+      stayState: { stays: [], assignments: [] },
+      aiExtra,
+      completedPlaceIds: [],
+    }, keralaTripDestination)
+  }
+
+  function exploreArea(areaId) {
+    setGenerationError('')
+    try {
+      writeKeralaPlannerDraft({
+        days,
+        startDate,
+        startTime,
+        travelers,
+        transport,
+        dietPreference,
+        selectedInterests,
+        requiredRegionIds,
+        pace,
+        startArea,
+        endArea,
+      })
+      if (draft) {
+        const itinerary = currentWorkingItinerary()
+        if (!itinerary) throw new Error('The current itinerary could not be prepared for return.')
+        writePlannerReturn('kerala', itinerary)
+      }
+      const query = new URLSearchParams({ areas: requiredRegionIds.join(',') })
+      window.location.hash = `#/kerala-area/${areaId}?${query}`
+    } catch (error) {
+      console.error('Could not open Kerala area guide', error)
+      setGenerationError('Could not save your trip settings before opening the destination guide.')
+    }
+  }
+
+  async function createItinerary(event) {
+    event.preventDefault()
+    setGenerationError('')
+    setSaveError('')
+
+    const dayCount = Number(days)
+    const travelerCount = Number(travelers)
+    if (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) {
+      setGenerationError('Choose a trip length between 1 and 14 days.')
+      return
+    }
+    if (requiredRegionIds.length > dayCount) {
+      setGenerationError('Choose fewer must-visit areas or add more days so the route can stay realistic.')
+      return
+    }
+    if (mustVisitPlaceIds.length > dayCount * 4) {
+      setGenerationError('Your chosen places need more daily stops than this trip allows. Add days or unselect some places.')
+      return
+    }
+    if (selectedInterests.length === 0) {
+      setGenerationError('Choose at least one interest to shape your itinerary.')
+      return
+    }
+
+    setIsGenerating(true)
+    try {
+      const token = await auth?.currentUser?.getIdToken()
+      if (!token) throw new Error('Log in with a verified account to create a personalized itinerary.')
+      const response = await fetch('/api/kerala-plan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...(await appCheckHeaders()),
+        },
+        body: JSON.stringify({
+          days: dayCount,
+          startDate,
+          startTime,
+          travelers: travelerCount,
+          transport,
+          dietPreference,
+          interests: selectedInterests,
+          requiredRegionIds,
+          mustVisitPlaceIds,
+          pace,
+          startArea,
+          endArea,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'The Kerala itinerary planner is unavailable right now.')
+
+      const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+      const nextDraft = data.itinerary.days.map((day, index) => {
+        const places = day.stops.map((stop) => placeById.get(stop.placeId))
+        if (places.some((place) => !place)) throw new Error('The itinerary included an unavailable place. Please generate it again.')
+        return {
+          label: dateLabel(startDate, index),
+          theme: day.theme,
+          travelNote: day.travelNote,
+          overnightArea: day.overnightArea,
+          places,
+          stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
+        }
+      })
+      setDraft(nextDraft)
+      setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
+      setHasSavedItinerary(false)
+      setDraftNeedsRefresh(false)
+      setTimeout(() => document.getElementById('kerala-itinerary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    } catch (error) {
+      setGenerationError(error instanceof TypeError
+        ? 'Could not reach the Kerala planner. Make sure the API server is running.'
+        : error.message)
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  function saveAndOpenItinerary() {
+    if (!draft) return
+    setSaveError('')
+    if (draftNeedsRefresh) {
+      setSaveError('Your favorites changed. Rebuild the itinerary to include them before saving.')
+      return
+    }
+    const itinerary = currentWorkingItinerary()
+
+    if (!itinerary) {
+      setSaveError('This itinerary could not be saved because its dates or stops are invalid. Please generate it again.')
+      return
+    }
+
+    try {
+      writeWorkingItinerary('kerala', itinerary)
+      setHasSavedItinerary(true)
+      window.location.hash = '#/itinerary/kerala'
+    } catch (error) {
+      console.error('Could not save Kerala itinerary', error)
+      setSaveError('Could not save this itinerary on your device. Check available browser storage and try again.')
+    }
+  }
+
+  const selectedAreas = keralaPlanningAreas.filter((area) => requiredRegionIds.includes(area.id))
+  const favoritePlaces = keralaTripDestination.places.filter((place) => mustVisitPlaceIds.includes(place.id))
+  const dayCount = Number(days)
+  const maxMustVisitPlaces = Number.isInteger(dayCount) && dayCount > 0 ? dayCount * 4 : 0
+  const tooManyMustVisitPlaces = mustVisitPlaceIds.length > maxMustVisitPlaces
+  const dietLabel = dietOptions.find((option) => option.value === dietPreference)?.label || 'No preference'
+
+  return (
+    <>
+      <SiteHeader
+      />
+      <main className="kerala-trip-page">
+        <div className="kerala-trip-content">
+          <a className="kerala-trip-back" href="#/kerala">← Explore the Kerala map</a>
+          <header className="kerala-trip-heading">
+            <p className="kerala-trip-eyebrow"><Star /> YOUR WHOLE KERALA TRIP</p>
+            <h1>Every day, <em>beautifully planned.</em></h1>
+            <p>Tell us how long you have and what you love. We’ll shape one connected, day-by-day itinerary across Kerala.</p>
+          </header>
+
+          {restored.error && <p className="kerala-trip-error" role="alert">{restored.error}</p>}
+          {authError ? (
+            <p className="kerala-trip-error" role="alert">{authError}</p>
+          ) : !user && !authLoading && (
+            <p className="kerala-trip-login-note" role="status">
+              Log in with a verified account to generate a personalized itinerary. Your plan can be saved on this device.
+            </p>
+          )}
+
+          <form className="kerala-trip-form" id="kerala-trip-form" onSubmit={createItinerary}>
+            <section className="kerala-trip-form-section">
+              <div className="kerala-trip-section-heading">
+                <span>01</span>
+                <div>
+                  <h2>When are you going?</h2>
+                  <p>Choose your dates and how much time you have.</p>
+                </div>
+              </div>
+              <div className="kerala-trip-fields">
+                <label>
+                  Trip start date
+                  <input type="date" required value={startDate} onChange={(event) => { setStartDate(event.target.value); setDraft(null) }} />
+                </label>
+                <label>
+                  Number of days
+                  <input type="number" min="1" max="14" required value={days} onChange={(event) => { setDays(event.target.value); setDraft(null) }} />
+                </label>
+                <label>
+                  Start each day around
+                  <input type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); setDraft(null) }} />
+                </label>
+                <label>
+                  Travelers
+                  <input type="number" min="1" max="30" required value={travelers} onChange={(event) => { setTravelers(event.target.value); setDraft(null) }} />
+                </label>
+              </div>
+            </section>
+
+            <section className="kerala-trip-form-section">
+              <div className="kerala-trip-section-heading">
+                <span>02</span>
+                <div>
+                  <h2>What do you want to experience?</h2>
+                  <p>Pick a few interests; the itinerary will mix places across the state.</p>
+                </div>
+              </div>
+              <div className="kerala-trip-choice-grid">
+                {keralaInterests.map((interest) => (
+                  <label className={`kerala-trip-choice${selectedInterests.includes(interest.id) ? ' is-selected' : ''}`} key={interest.id}>
+                    <input
+                      type="checkbox"
+                      checked={selectedInterests.includes(interest.id)}
+                      onChange={() => toggleInterest(interest.id)}
+                    />
+                    <span>{interest.label}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <section className="kerala-trip-form-section">
+              <div className="kerala-trip-section-heading">
+                <span>03</span>
+                <div>
+                  <h2>Any must-visit areas?</h2>
+                  <p>Optional. Leave them all unchecked and we’ll choose areas that fit your days and interests.</p>
+                </div>
+              </div>
+              <div className="kerala-trip-area-grid">
+                {keralaPlanningAreas.map((area) => (
+                  <label className={`kerala-trip-area${requiredRegionIds.includes(area.id) ? ' is-selected' : ''}`} key={area.id}>
+                    <input
+                      type="checkbox"
+                      checked={requiredRegionIds.includes(area.id)}
+                      onChange={() => toggleRequiredRegion(area.id)}
+                    />
+                    <span>{area.name}</span>
+                    {requiredRegionIds.includes(area.id) && <small>Must include</small>}
+                  </label>
+                ))}
+              </div>
+              {selectedAreas.length > 0 && (
+                <div className="kerala-trip-area-guides">
+                  <p>Want to choose the attractions yourself? Browse a destination guide and add favorites to this trip.</p>
+                  <div>
+                    {selectedAreas.map((area) => {
+                      const region = keralaRegions.find((item) => item.id === area.id)
+                      return (
+                        <button className="kerala-trip-area-guide" type="button" key={area.id} onClick={() => exploreArea(area.id)}>
+                          <span className="kerala-trip-area-guide-image">
+                            {region?.image
+                              ? <img src={region.image} alt="" loading="lazy" />
+                              : <span aria-hidden="true">{area.name.charAt(0)}</span>}
+                          </span>
+                          <span className="kerala-trip-area-guide-content">
+                            <strong>{area.name}</strong>
+                            <span>{region?.description || areaGuideDescriptions[area.id]}</span>
+                            <span className="kerala-trip-area-guide-action">Explore guide <Arrow diagonal /></span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {favoritePlaces.length > 0 && (
+              <div className="kerala-trip-favorites">
+                <div>
+                  <strong>{favoritePlaces.length} favorite {favoritePlaces.length === 1 ? 'place' : 'places'} selected</strong>
+                  <span>They’ll be included in your full-trip itinerary.</span>
+                </div>
+                <ul>
+                  {favoritePlaces.map((place) => (
+                    <li key={place.id}>
+                      {place.name}
+                      <button type="button" aria-label={`Remove ${place.name} from favorites`} onClick={() => removeFavoritePlace(place.id)}>×</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tooManyMustVisitPlaces && (
+              <p className="kerala-trip-error" role="alert">
+                Add days or remove favorite places so they fit your trip.
+              </p>
+            )}
+
+            <section className="kerala-trip-form-section">
+              <div className="kerala-trip-section-heading">
+                <span>04</span>
+                <div>
+                  <h2>Set your route and pace</h2>
+                  <p>These are starting points, not region-by-region itinerary steps.</p>
+                </div>
+              </div>
+              <div className="kerala-trip-fields kerala-trip-route-fields">
+                <label>
+                  Arriving near
+                  <select value={startArea} onChange={(event) => { setStartArea(event.target.value); setDraft(null) }}>
+                    {keralaPlanningAreas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Leaving from
+                  <select value={endArea} onChange={(event) => { setEndArea(event.target.value); setDraft(null) }}>
+                    {keralaPlanningAreas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Getting around
+                  <select value={transport} onChange={(event) => { setTransport(event.target.value); setDraft(null) }}>
+                    <option value="DRIVE">Car or taxi</option>
+                    <option value="TRANSIT">Public transit</option>
+                  </select>
+                </label>
+                <label>
+                  Food preference
+                  <select value={dietPreference} onChange={(event) => setDietPreference(event.target.value)}>
+                    {dietOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <fieldset className="kerala-trip-pace">
+                <legend>Trip pace</legend>
+                <div>
+                  {paceOptions.map((option) => (
+                    <label className={pace === option.value ? 'is-selected' : ''} key={option.value}>
+                      <input type="radio" name="pace" value={option.value} checked={pace === option.value} onChange={() => { setPace(option.value); setDraft(null) }} />
+                      <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </section>
+
+            {generationError && <p className="kerala-trip-error" role="alert">{generationError}</p>}
+            <button className="kerala-trip-generate" type="submit" disabled={!user || authLoading || isGenerating}>
+              {isGenerating ? 'Building your itinerary…' : user ? draftNeedsRefresh ? 'Rebuild itinerary with favorites' : 'Create my full itinerary' : 'Log in to create my itinerary'}
+              <span aria-hidden="true"><Arrow diagonal /></span>
+            </button>
+            <p className="kerala-trip-form-note">Place timing is a suggestion. Live road times and opening-hour checks aren’t connected yet.</p>
+          </form>
+
+          {draft && (
+            <section className="kerala-trip-result" id="kerala-itinerary">
+              <div className="kerala-trip-result-heading">
+                <div>
+                  <p className="kerala-trip-eyebrow">YOUR COMPLETE TRIP</p>
+                  <h2>{days} days across <em>Kerala.</em></h2>
+                  {aiExtra?.summary && <p>{aiExtra.summary}</p>}
+                </div>
+                <button className="kerala-trip-save" type="button" onClick={saveAndOpenItinerary} disabled={draftNeedsRefresh}>
+                  Save on this device & open trip <Arrow diagonal />
+                </button>
+              </div>
+              {draftNeedsRefresh && (
+                <p className="kerala-trip-error" role="alert">
+                  Your favorite places changed. Rebuild this itinerary to include them before saving.
+                </p>
+              )}
+              {saveError && <p className="kerala-trip-error" role="alert">{saveError}</p>}
+              {hasSavedItinerary && <p className="kerala-trip-saved-note" role="status">Your latest itinerary is saved on this device.</p>}
+              {weather.source === 'loading' && (
+                <p className="kerala-trip-weather-note" role="status">Checking forecasts for your trip dates and regions…</p>
+              )}
+              {weather.source === 'unavailable' && (
+                <p className="kerala-trip-weather-note" role="status">Weather forecasts are available up to 14 days ahead.</p>
+              )}
+              {weather.source === 'error' && (
+                <p className="kerala-trip-error" role="alert">Weather backdrops unavailable: {weatherError}</p>
+              )}
+              {weather.source === 'regional' && (
+                <p className="kerala-trip-weather-note" role="status">Add attractions from a Kerala region to show its local weather.</p>
+              )}
+              <Itinerary
+                destination={keralaTripDestination}
+                draft={draft}
+                startTime={startTime}
+                driving={transport === 'DRIVE'}
+                aiExtra={aiExtra}
+                dietLabel={dietLabel}
+                weatherByDate={weatherByDate}
+                tripStartDate={startDate}
+                weatherCoverageLimited={missingDayForecast}
+                onEditPlaces={() => document.getElementById('kerala-trip-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                onOpenPlace={setDetailPlace}
+              />
+            </section>
+          )}
+        </div>
+      </main>
+      <SiteFooter />
+      {detailPlace && (
+        <PlaceDetailsModal
+          key={`kerala:${detailPlace.id}`}
+          destinationId="kerala"
+          place={detailPlace}
+          onClose={() => setDetailPlace(null)}
+        />
+      )}
+    </>
+  )
+}

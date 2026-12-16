@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Star } from './Icons'
 import {
   createUserWithEmailAndPassword,
@@ -123,11 +124,13 @@ export default function Account() {
   }
 
   return (
-    <div className="account">
-      <button ref={triggerRef} className="account-trigger" type="button" onClick={() => setOpen(true)} disabled={loading}>
-        {loading ? 'Checking account…' : user ? 'My account' : pendingUser ? 'Verify email' : 'Log in'}
-      </button>
-      {open && (
+    <>
+      <div className="account">
+        <button ref={triggerRef} className="account-trigger" type="button" onClick={() => setOpen(true)} disabled={loading}>
+          {loading ? 'Checking account…' : user ? 'My account' : pendingUser ? 'Verify email' : 'Log in'}
+        </button>
+      </div>
+      {open && createPortal(
         <div className="account-backdrop" onClick={(event) => { if (event.target === event.currentTarget && !busy) close() }}>
           <div ref={dialogRef} className="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" onKeyDown={handleDialogKeyDown}>
             <button type="button" className="account-close" onClick={close} disabled={busy} aria-label="Close account dialog">×</button>
@@ -181,8 +184,9 @@ export default function Account() {
             {(error || stateError) && <p className="account-error" role="alert">{error || stateError}</p>}
             {message && <p className="account-message" role="status">{message}</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   )
 }

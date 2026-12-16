@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Star, Arrow } from './Icons'
 import DestinationPlanner from './DestinationPlanner'
 import KeralaMap from './KeralaMap'
-import { destinations } from './destinations'
+import KeralaTripPlanner from './KeralaTripPlanner'
+import { destinations, homepageDestinations, keralaTripDestination } from './destinations'
+import { keralaRegions } from './keralaRegions'
+import { keralaPlanningAreas } from './keralaPlaces'
 import SiteHeader from './SiteHeader'
 import SiteFooter from './SiteFooter'
 import WorkingItinerary from './WorkingItinerary.jsx'
@@ -70,6 +73,32 @@ function HeroBackground() {
   )
 }
 
+const keralaRegionIds = new Set(keralaRegions.map((region) => region.id))
+const keralaPlanningAreaIds = new Set(keralaPlanningAreas.map((region) => region.id))
+
+function getKeralaRegionIds(query = '', allowedIds = keralaRegionIds) {
+  const areas = new URLSearchParams(query).get('areas') ?? ''
+  return [...new Set(areas.split(',').filter((id) => allowedIds.has(id)))]
+}
+
+function keralaAreaDestination(areaId) {
+  const area = keralaPlanningAreas.find((item) => item.id === areaId)
+  const region = keralaRegions.find((item) => item.id === areaId)
+  if (!area) return null
+  const image = region?.image || keralaTripDestination.image
+
+  return {
+    ...keralaTripDestination,
+    name: area.name,
+    region: 'Kerala, India',
+    overview: region?.description || `Browse attractions and experiences in ${area.name}.`,
+    image,
+    heroImage: image,
+    label: `${area.name} / KERALA`,
+    places: keralaTripDestination.places.filter((place) => place.regionId === areaId),
+  }
+}
+
 function App() {
   const [hash, setHash] = useState(window.location.hash)
 
@@ -82,9 +111,33 @@ function App() {
   const destination = destinations.find((place) => hash === `#/plan/${place.id}`)
   const workingDestinationId = hash.match(/^#\/itinerary\/([^/?#]+)$/)?.[1]
   const workingDestination = destinations.find((place) => place.id === workingDestinationId)
+  const keralaTripMatch = hash.match(/^#\/kerala-trip(?:\?([^#]*))?$/)
+  const keralaMapMatch = hash.match(/^#\/kerala(?:\?([^#]*))?$/)
+  const keralaPlanMatch = hash.match(/^#\/plan\/kerala(?:\?([^#]*))?$/)
+  const keralaAreaMatch = hash.match(/^#\/kerala-area\/([^/?#]+)(?:\?([^#]*))?$/)
 
-  if (hash === '#/kerala') {
-    return <KeralaMap />
+  if (keralaAreaMatch) {
+    const areaId = keralaAreaMatch[1]
+    const destination = keralaAreaDestination(areaId)
+    if (destination) {
+      const returnAreas = getKeralaRegionIds(keralaAreaMatch[2], keralaPlanningAreaIds)
+      const returnHash = `#/kerala-trip${returnAreas.length ? `?areas=${encodeURIComponent(returnAreas.join(','))}` : ''}`
+      return (
+        <DestinationPlanner
+          key={`kerala-area-${areaId}`}
+          destination={destination}
+          keralaAreaId={areaId}
+          keralaReturnHash={returnHash}
+        />
+      )
+    }
+  }
+  if (keralaTripMatch || keralaPlanMatch) {
+    const query = keralaTripMatch?.[1] ?? keralaPlanMatch?.[1]
+    return <KeralaTripPlanner key={hash} initialRegionIds={getKeralaRegionIds(query, keralaPlanningAreaIds)} />
+  }
+  if (keralaMapMatch) {
+    return <KeralaMap key={hash} initialRegionIds={getKeralaRegionIds(keralaMapMatch[1])} />
   }
   if (workingDestination) {
     return <WorkingItinerary key={workingDestination.id} destination={workingDestination} />
@@ -119,7 +172,7 @@ function App() {
             <div className="visual-orbit visual-orbit-one" aria-hidden="true" />
             <div className="visual-orbit visual-orbit-two" aria-hidden="true" />
             <div className="travel-frame">
-              <img src={destinations[1].image} alt={destinations[1].imageAlt} />
+              <img src={destinations[1].image} alt={destinations[1].imageAlt} fetchPriority="high" decoding="async" />
               <span className="travel-frame-label">A LITTLE INSPIRATION / BALI</span>
             </div>
             <div className="travel-orb" aria-hidden="true">
@@ -162,7 +215,7 @@ function App() {
             </div>
           </div>
           <div className="destination-grid">
-            {destinations.map((place, index) => (
+            {homepageDestinations.map((place, index) => (
               <a className="destination-card" href={place.homepagePath || `#/plan/${place.id}`} key={place.id}>
                 <div className="card-image">
                   <img src={place.image} alt={place.imageAlt} loading="lazy" />

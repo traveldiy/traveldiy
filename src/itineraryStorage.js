@@ -1,4 +1,5 @@
 import { sanitizeStayChoice, sanitizeStayState } from './savedPlan.js'
+import { keralaInterests, keralaPlanningAreas } from './keralaPlaces.js'
 
 const diets = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -19,6 +20,8 @@ export function scheduleFromDraft(draft) {
   return draft.map((day, index) => ({
     label: typeof day.label === 'string' && day.label ? day.label : `Day ${index + 1}`,
     theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
+    travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
+    overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
     stops: day.places.map((place) => ({
       placeId: place.id,
       startTime: typeof day.stopInfo?.[place.id]?.startTime === 'string' ? day.stopInfo[place.id].startTime : '',
@@ -33,7 +36,7 @@ export function normalizeWorkingItinerary(value, destination) {
     !Array.isArray(value.schedule) || value.schedule.length < 1 || value.schedule.length > 14 ||
     value.days !== value.schedule.length) return null
 
-  const knownPlaces = new Set(destination.places.map((place) => place.id))
+  const knownPlaces = new Map(destination.places.map((place) => [place.id, place]))
   const seen = new Set()
   const schedule = []
   for (const [index, day] of value.schedule.entries()) {
@@ -51,6 +54,8 @@ export function normalizeWorkingItinerary(value, destination) {
     schedule.push({
       label: typeof day.label === 'string' && day.label ? day.label.slice(0, 120) : `Day ${index + 1}`,
       theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
+      travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
+      overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
       stops,
     })
   }
@@ -69,6 +74,27 @@ export function normalizeWorkingItinerary(value, destination) {
       tips: Array.isArray(value.aiExtra.tips) ? value.aiExtra.tips.filter((tip) => typeof tip === 'string').slice(0, 10) : [],
     }
     : null
+  let tripPreferences = null
+  if (destination.id === 'kerala' && value.tripPreferences && typeof value.tripPreferences === 'object') {
+    const requiredRegionIds = Array.isArray(value.tripPreferences.requiredRegionIds)
+      ? [...new Set(value.tripPreferences.requiredRegionIds.filter((id) => keralaPlanningAreas.some((area) => area.id === id)))]
+      : []
+    tripPreferences = {
+      interests: Array.isArray(value.tripPreferences.interests)
+        ? [...new Set(value.tripPreferences.interests.filter((id) => keralaInterests.some((interest) => interest.id === id)))]
+        : [],
+      requiredRegionIds,
+      mustVisitPlaceIds: Array.isArray(value.tripPreferences.mustVisitPlaceIds)
+        ? [...new Set(value.tripPreferences.mustVisitPlaceIds.filter((id) => {
+          const place = knownPlaces.get(id)
+          return place && requiredRegionIds.includes(place.regionId)
+        }))]
+        : [],
+      pace: ['relaxed', 'balanced', 'packed'].includes(value.tripPreferences.pace) ? value.tripPreferences.pace : 'balanced',
+      startArea: keralaPlanningAreas.some((area) => area.id === value.tripPreferences.startArea) ? value.tripPreferences.startArea : 'kochi',
+      endArea: keralaPlanningAreas.some((area) => area.id === value.tripPreferences.endArea) ? value.tripPreferences.endArea : 'trivandrum',
+    }
+  }
 
   return {
     version: 1,
@@ -83,6 +109,7 @@ export function normalizeWorkingItinerary(value, destination) {
     dietPreference: diets.has(value.dietPreference) ? value.dietPreference : 'ANY',
     placeIds,
     schedule,
+    tripPreferences,
     stayChoice,
     stayState,
     aiExtra,
@@ -99,6 +126,9 @@ export function workingItineraryStorageKey(destinationId) {
 function plannerReturnStorageKey(destinationId) {
   return `traveldiy:planner-return:${destinationId}`
 }
+
+const keralaPlannerDraftKey = 'traveldiy:kerala-planner-draft'
+const keralaFavoritePlacesKey = 'traveldiy:kerala-favorite-places'
 
 export function readWorkingItinerary(destinationId) {
   const value = window.localStorage.getItem(workingItineraryStorageKey(destinationId))
@@ -118,6 +148,33 @@ export function readPlannerReturn(destinationId) {
 
 export function writePlannerReturn(destinationId, value) {
   window.localStorage.setItem(plannerReturnStorageKey(destinationId), JSON.stringify(value))
+}
+
+export function readKeralaPlannerDraft() {
+  const value = window.localStorage.getItem(keralaPlannerDraftKey)
+  if (!value) return null
+  const plannerDraft = JSON.parse(value)
+  window.localStorage.removeItem(keralaPlannerDraftKey)
+  return plannerDraft
+}
+
+export function writeKeralaPlannerDraft(value) {
+  window.localStorage.setItem(keralaPlannerDraftKey, JSON.stringify(value))
+}
+
+export function readKeralaFavoritePlaceIds() {
+  const value = window.localStorage.getItem(keralaFavoritePlacesKey)
+  if (value === null) return null
+  const placeIds = JSON.parse(value)
+  if (!Array.isArray(placeIds)) throw new TypeError('Saved Kerala favorites are invalid.')
+  return [...new Set(placeIds.filter((placeId) => typeof placeId === 'string'))]
+}
+
+export function writeKeralaFavoritePlaceIds(placeIds) {
+  if (!Array.isArray(placeIds) || placeIds.some((placeId) => typeof placeId !== 'string')) {
+    throw new TypeError('Kerala favorites must be an array of place IDs.')
+  }
+  window.localStorage.setItem(keralaFavoritePlacesKey, JSON.stringify([...new Set(placeIds)]))
 }
 
 export function mapsDirectionsUrl(point, transport = 'DRIVE') {

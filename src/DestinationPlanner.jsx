@@ -14,7 +14,15 @@ import StayChoice from './StayChoice'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import GroupPlacesModal from './GroupPlacesModal'
 import { scrollToSection } from './scrollToSection'
-import { normalizeWorkingItinerary, readPlannerReturn, readWorkingItinerary, scheduleFromDraft, writeWorkingItinerary } from './itineraryStorage'
+import {
+  normalizeWorkingItinerary,
+  readKeralaFavoritePlaceIds,
+  readPlannerReturn,
+  readWorkingItinerary,
+  scheduleFromDraft,
+  writeKeralaFavoritePlaceIds,
+  writeWorkingItinerary,
+} from './itineraryStorage'
 import './Planner.css'
 
 const dietOptions = [
@@ -58,6 +66,43 @@ function ExploreImage({ src, alt, priority = false }) {
   return <img src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" onError={() => setFailed(true)} />
 }
 
+function KeralaAreaBrowserSummary({ areaName, selectedPlaces, onTogglePlace, onFinish, error }) {
+  return (
+    <>
+      <div className="planner-sidebar-heading">
+        <p className="eyebrow"><span><Star /></span> YOUR KERALA TRIP</p>
+        <h2>Choose your <em>favorites.</em></h2>
+        <p>Pick attractions from {areaName}. Your choices will be included in the complete Kerala itinerary.</p>
+      </div>
+      <div className="selected-summary">
+        <div className="selected-summary-heading">
+          <h3>{areaName} shortlist</h3>
+          <span>{selectedPlaces.length} {selectedPlaces.length === 1 ? 'place' : 'places'}</span>
+        </div>
+        {selectedPlaces.length ? (
+          <ul>
+            {selectedPlaces.map((place) => (
+              <li key={place.id}>
+                <span>{place.name}</span>
+                <button type="button" onClick={() => onTogglePlace(place.id)} aria-label={`Remove ${place.name}`}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty-shortlist">Add a place from the guide, or continue without favorites.</p>
+        )}
+      </div>
+      {error && <p className="trip-error" role="alert">{error}</p>}
+      <button type="button" className="button planner-primary kerala-area-finish" onClick={onFinish}>
+        Use {selectedPlaces.length} {selectedPlaces.length === 1 ? 'favorite' : 'favorites'} in my Kerala plan
+        <span aria-hidden="true"><Arrow diagonal /></span>
+      </button>
+    </>
+  )
+}
+
 function dateLabel(date, dayOffset) {
   if (!date) return `Day ${dayOffset + 1}`
   const parsedDate = new Date(`${date}T12:00:00`)
@@ -73,7 +118,7 @@ function makeDraft(startDate, dayCount, places) {
   }))
 }
 
-export default function DestinationPlanner({ destination }) {
+export default function DestinationPlanner({ destination, keralaAreaId, keralaReturnHash = '#/kerala-trip' }) {
   const { user, loading: authLoading, error: authError } = useAuth()
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
@@ -117,7 +162,7 @@ export default function DestinationPlanner({ destination }) {
 
   useEffect(() => {
     const dayCount = Number(days)
-    if (!startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) {
+    if (keralaAreaId || !startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) {
       setWeather(defaultWeather)
       setWeatherError('')
       return undefined
@@ -139,7 +184,19 @@ export default function DestinationPlanner({ destination }) {
         })
     }, 400)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [destination.id, startDate, days])
+  }, [destination.id, startDate, days, keralaAreaId])
+
+  useEffect(() => {
+    if (!keralaAreaId) return undefined
+    try {
+      const favoriteIds = readKeralaFavoritePlaceIds() || []
+      setSelectedIds(destination.places.filter((place) => favoriteIds.includes(place.id)).map((place) => place.id))
+    } catch (error) {
+      console.error('Could not restore Kerala favorite places', error)
+      setTripError('Could not restore your Kerala favorites from this device.')
+    }
+    return undefined
+  }, [destination.places, keralaAreaId])
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth < 768)
@@ -159,7 +216,7 @@ export default function DestinationPlanner({ destination }) {
   const savedTrips = savedTripsState.uid === user?.uid ? savedTripsState.items : []
 
   useEffect(() => {
-    if (!user || !db) return undefined
+    if (keralaAreaId || !user || !db) return undefined
 
     const trips = query(
       collection(db, 'users', user.uid, 'trips'),
@@ -177,7 +234,7 @@ export default function DestinationPlanner({ destination }) {
       setTripsLoading(false)
       setTripError(`Could not load saved trips (${error.code}). Check Firestore setup and permissions.`)
     })
-  }, [user, destination.id])
+  }, [user, destination.id, keralaAreaId])
 
   useEffect(() => {
     if (!draft) setAiExtra(null)
@@ -201,10 +258,15 @@ export default function DestinationPlanner({ destination }) {
     setSavedTripsState({ uid: user?.uid || null, items: [] })
     setTripError('')
     setTripMessage('')
-    setTripsLoading(Boolean(user))
-  }, [user, destination.id])
+    setTripsLoading(!keralaAreaId && Boolean(user))
+  }, [user, destination.id, keralaAreaId])
 
   useEffect(() => {
+    if (keralaAreaId) {
+      setWorkingEditActive(false)
+      setDraft(null)
+      return undefined
+    }
     let restored
     try {
       restored = normalizeWorkingItinerary(readPlannerReturn(destination.id), destination)
@@ -239,7 +301,7 @@ export default function DestinationPlanner({ destination }) {
     setOpenedTripId(restored.savedTripId)
     setWorkingEditActive(true)
     setTripMessage('Trip loaded for editing. Update your plan, then regenerate the working itinerary.')
-  }, [destination])
+  }, [destination, keralaAreaId])
 
   function togglePlace(placeId) {
     setSelectedIds((current) => (
@@ -248,6 +310,23 @@ export default function DestinationPlanner({ destination }) {
         : [...current, placeId]
     ))
     setDraft(null)
+  }
+
+  function finishKeralaAreaSelection() {
+    if (!keralaAreaId) return
+    try {
+      const existingIds = readKeralaFavoritePlaceIds() || []
+      const areaPlaceIds = new Set(destination.places.map((place) => place.id))
+      const nextIds = [...new Set([
+        ...existingIds.filter((placeId) => !areaPlaceIds.has(placeId)),
+        ...selectedIds,
+      ])]
+      writeKeralaFavoritePlaceIds(nextIds)
+      window.location.hash = keralaReturnHash
+    } catch (error) {
+      console.error('Could not save Kerala favorite places', error)
+      setTripError('Could not save your favorite places on this device. Check browser storage and try again.')
+    }
   }
 
   function changeStayChoice(choice) {
@@ -450,26 +529,33 @@ export default function DestinationPlanner({ destination }) {
   return (
     <>
       <SiteHeader
-        isPlanner
-        workingItineraryHref={mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
-        onGetWorkingItinerary={() => openWorkingItinerary(mostRecentSavedTrip)}
+        isPlanner={!keralaAreaId}
+        workingItineraryHref={!keralaAreaId && mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
+        onGetWorkingItinerary={!keralaAreaId ? () => openWorkingItinerary(mostRecentSavedTrip) : undefined}
       />
       <main className="destination-page" id="top" style={{ '--destination-image': `url("${destination.image}")` }}>
         <section className="destination-hero" style={{ '--destination-image': `url("${destination.heroImage || destination.image}")` }}>
           <div className="destination-hero-content">
-            <a className="destination-back" href="/#destinations">← All destinations</a>
-            <p className="weather-chip">
+            {keralaAreaId ? (
+              <a className="destination-back" href={keralaReturnHash} onClick={(event) => {
+                event.preventDefault()
+                finishKeralaAreaSelection()
+              }}>← Back to your full Kerala plan</a>
+            ) : <a className="destination-back" href="/#destinations">← All destinations</a>}
+            {!keralaAreaId && <p className="weather-chip">
               {weather.source === 'default' ? 'Pick your dates to see the weather'
                 : weather.source === 'loading' ? 'Checking the forecast…'
                   : weather.source === 'unavailable' ? 'No forecast available for those dates'
                     : weather.source === 'error' ? 'Weather forecast unavailable'
                       : <>{weather.label}{weather.high != null && ` · ${weather.low}–${weather.high}°C`} <small>forecast for your dates</small></>}
-            </p>
+            </p>}
             <p className="eyebrow"><span><Star /></span> DESTINATION GUIDE / {destination.region.toUpperCase()}</p>
             <h1>Find your way<br />around <em>{destination.name}.</em></h1>
             <p className="destination-overview">{destination.overview}</p>
             {destination.id === 'kochi' && <p><button type="button" className="place-detail-link" onClick={() => setDetailPlace({ id: 'fort-kochi', name: 'Fort Kochi' })}>About Fort Kochi</button></p>}
-            <a className="button planner-primary" href="#places" onClick={(event) => scrollToSection(event, 'places')}>Explore the guide <span aria-hidden="true">↓</span></a>
+            <a className="button planner-primary" href="#places" onClick={(event) => scrollToSection(event, 'places')}>
+              {keralaAreaId ? 'Choose attractions' : 'Explore the guide'} <span aria-hidden="true">↓</span>
+            </a>
           </div>
           <div className="destination-hero-caption">
             <span>{destination.name.toUpperCase()}</span>
@@ -478,7 +564,7 @@ export default function DestinationPlanner({ destination }) {
         </section>
 
         <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
-          <aside className="dietary-banner">
+          {!keralaAreaId && <aside className="dietary-banner">
             <span className="dietary-banner-icon" aria-hidden="true"><Star /></span>
             <div className="dietary-banner-copy">
               <p className="eyebrow">FOOD THAT FITS YOUR WAY</p>
@@ -486,7 +572,7 @@ export default function DestinationPlanner({ destination }) {
               <p>Choose your preference in trip details to guide the restaurant search from your working itinerary.</p>
             </div>
             <a href="#trip-planner" onClick={(event) => scrollToSection(event, 'trip-planner')}>Set my food preference <span aria-hidden="true">↓</span></a>
-          </aside>
+          </aside>}
           {draft ? (
             <Itinerary
               destination={destination}
@@ -504,7 +590,11 @@ export default function DestinationPlanner({ destination }) {
               <div className="planner-section-heading">
                 <p className="eyebrow"><span><Star /></span> THE SHORTLIST</p>
                 <h2>Places to <em>make yours.</em></h2>
-                <p>Pick the stops you’d like to include. Visit durations are rough estimates; confirm opening hours and performance schedules before your trip.</p>
+                <p>
+                  {keralaAreaId
+                    ? `Browse ${destination.name} and add the attractions you want in your Kerala trip.`
+                    : 'Pick the stops you’d like to include. Visit durations are rough estimates; confirm opening hours and performance schedules before your trip.'}
+                </p>
               </div>
               {isMobile ? (
                 <div className="explore-cards">
@@ -565,7 +655,9 @@ export default function DestinationPlanner({ destination }) {
                               aria-pressed={isSelected}
                               onClick={() => togglePlace(place.id)}
                             >
-                              {isSelected ? 'Added to your trip' : 'Add to my trip'}
+                              {keralaAreaId
+                                ? isSelected ? 'Favorite selected' : 'Add to Kerala favorites'
+                                : isSelected ? 'Added to your trip' : 'Add to my trip'}
                               <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
                             </button>
                           </div>
@@ -579,9 +671,19 @@ export default function DestinationPlanner({ destination }) {
 
           )}
 
-          <aside className="planner-sidebar" id="trip-planner">
+          <aside className={`planner-sidebar${keralaAreaId ? ' kerala-area-browser-sidebar' : ''}`} id="trip-planner">
             <WeatherBackdrop condition={weather.condition} />
             <div className="planner-sidebar-content">
+              {keralaAreaId ? (
+                <KeralaAreaBrowserSummary
+                  areaName={destination.name}
+                  selectedPlaces={selectedPlaces}
+                  onTogglePlace={togglePlace}
+                  onFinish={finishKeralaAreaSelection}
+                  error={tripError}
+                />
+              ) : (
+                <>
               <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
               <div className="planner-sidebar-heading"><br/>
               <p className="eyebrow"><span><Star /></span> YOUR TRIP, YOUR PACE</p>
@@ -728,11 +830,13 @@ export default function DestinationPlanner({ destination }) {
                 <button className="back-to-places" type="button" onClick={modifyItinerary}>Modify itinerary</button>
                 </section>
               )}
+                </>
+              )}
             </div>
           </aside>
         </section>
 
-        <section className="working-itinerary-cta" aria-labelledby="working-itinerary-heading">
+        {!keralaAreaId && <section className="working-itinerary-cta" aria-labelledby="working-itinerary-heading">
           <div>
             <p className="eyebrow"><span><Star /></span> READY WHEN YOU ARE</p>
             <h2 id="working-itinerary-heading">Done with planning?</h2>
@@ -746,9 +850,9 @@ export default function DestinationPlanner({ destination }) {
           <button type="button" className="button planner-primary" disabled={!canOpenWorkingItinerary} onClick={() => openWorkingItinerary()}>
             Show me the working itinerary <span aria-hidden="true"><Arrow diagonal /></span>
           </button>
-        </section>
+        </section>}
 
-        <section className="planner-integration-note">
+        {!keralaAreaId && <section className="planner-integration-note">
           <Sparkles />
           <div>
             <p className="eyebrow">THE NEXT LAYER</p>
@@ -756,11 +860,25 @@ export default function DestinationPlanner({ destination }) {
             <p>AI itineraries are powered by GPT-6 Luna. Live route estimates and exchange-rate conversions are not currently connected.</p>
           </div>
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
-        </section>
+        </section>}
       </main>
       <SiteFooter />
-      {detailPlace && <PlaceDetailsModal key={`${destination.id}:${detailPlace.id}`} destinationId={destination.id} place={detailPlace} onClose={() => setDetailPlace(null)} />}
-      {exploreGroup && <GroupPlacesModal title={exploreGroup.title} places={exploreGroup.places} onClose={() => setExploreGroup(null)} onSelectPlace={setDetailPlace} selectedIds={selectedIds} onTogglePlace={togglePlace} />}
+      {detailPlace && <PlaceDetailsModal
+        key={`${destination.id}:${detailPlace.id}`}
+        destinationId={keralaAreaId === 'kochi' ? 'kochi' : destination.id}
+        place={detailPlace}
+        onClose={() => setDetailPlace(null)}
+      />}
+      {exploreGroup && <GroupPlacesModal
+        title={exploreGroup.title}
+        places={exploreGroup.places}
+        onClose={() => setExploreGroup(null)}
+        onSelectPlace={setDetailPlace}
+        selectedIds={selectedIds}
+        onTogglePlace={togglePlace}
+        addLabel={keralaAreaId ? 'Add to Kerala favorites' : undefined}
+        selectedLabel={keralaAreaId ? 'Favorite selected' : undefined}
+      />}
       {(tripMessage || tripError) && (
         <div className={`trip-toast${tripError ? ' trip-toast--error' : ''}`} role={tripError ? 'alert' : 'status'}>
           <span aria-hidden="true">{tripError ? '!' : '✓'}</span>

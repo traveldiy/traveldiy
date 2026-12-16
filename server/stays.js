@@ -10,10 +10,11 @@ export class ApiError extends Error {
   }
 }
 
-const COUNTRY = { kochi: 'in', bali: 'id' }
+const COUNTRY = { kochi: 'in', bali: 'id', kerala: 'in' }
 const BOUNDS = {
   kochi: { lat: [9.4, 10.5], lng: [75.9, 76.8] },
   bali: { lat: [-8.95, -8.0], lng: [114.4, 115.8] },
+  kerala: { lat: [8.0, 12.9], lng: [74.5, 77.5] },
 }
 const TIERS = ['5-star', '4-star', '3-star', 'hostel']
 const MAX_DAYS = 14

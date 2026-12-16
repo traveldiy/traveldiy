@@ -34,11 +34,15 @@ function dateAtLocation(date, timeZone) {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-async function loadForecast(destination, apiKey, fetchImpl) {
-  const cached = forecastCache.get(destination.id)
+async function loadForecast(destination, apiKey, fetchImpl, regionId) {
+  const cacheKey = regionId ? `${destination.id}:${regionId}` : destination.id
+  const cached = forecastCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) return cached.promise
 
-  const points = destination.places
+  const points = regionId
+    ? destination.places.filter((place) => place.regionId === regionId)
+    : destination.places
+  if (!points.length) throw new ForecaWeatherError(400, 'Unknown weather region.')
   const lat = points.reduce((sum, place) => sum + place.lat, 0) / points.length
   const lng = points.reduce((sum, place) => sum + place.lng, 0) / points.length
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
@@ -82,21 +86,27 @@ async function loadForecast(destination, apiKey, fetchImpl) {
   })()
 
   const entry = { expiresAt: Date.now() + CACHE_TTL, promise }
-  forecastCache.set(destination.id, entry)
+  forecastCache.set(cacheKey, entry)
   try {
     return await promise
   } catch (error) {
-    if (forecastCache.get(destination.id) === entry) forecastCache.delete(destination.id)
+    if (forecastCache.get(cacheKey) === entry) forecastCache.delete(cacheKey)
     throw error
   }
 }
 
 export async function fetchForecaWeather(
-  { destinationId, startDate, days },
+  { destinationId, regionId, startDate, days },
   { apiKey = process.env.FORECA_API_KEY, fetchImpl = fetch, now = new Date() } = {},
 ) {
   const destination = destinations.find((item) => item.id === destinationId)
   if (!destination) throw new ForecaWeatherError(400, 'Unknown weather destination.')
+  if (regionId != null && (destinationId !== 'kerala' || typeof regionId !== 'string' || !regionId)) {
+    throw new ForecaWeatherError(400, 'Unknown weather region.')
+  }
+  if (regionId && !destination.places.some((place) => place.regionId === regionId)) {
+    throw new ForecaWeatherError(400, 'Unknown weather region.')
+  }
   if (!isIsoDate(startDate)) throw new ForecaWeatherError(400, 'Choose a valid trip start date.')
   if (!Number.isInteger(days) || days < 1 || days > MAX_FORECAST_DAYS) {
     throw new ForecaWeatherError(400, 'Trip length must be between 1 and 14 days.')
@@ -110,7 +120,7 @@ export async function fetchForecaWeather(
   }
   if (!apiKey) throw new ForecaWeatherError(503, 'Add FORECA_API_KEY to the server environment to enable weather forecasts.')
 
-  const daily = await loadForecast(destination, apiKey, fetchImpl)
+  const daily = await loadForecast(destination, apiKey, fetchImpl, regionId)
   const forecast = daily
     .filter((day) => isIsoDate(day?.date) && day.date >= startDate && day.date <= tripEnd && day.date >= today)
     .map((day) => ({
