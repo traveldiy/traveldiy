@@ -10,6 +10,15 @@
 .stay-tabs button.is-active { color: #0e2419; background: #b6efc4; }
 
 .stay-panel { display: grid; gap: 12px; }
+.stay-night-suggestions { display: grid; gap: 10px; }
+.stay-night-suggestions h4 { margin: 0; font-size: 15px; }
+.stay-night-suggestion { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid #405147; border-radius: 10px; padding: 12px 14px; background: #111b16; }
+.stay-night-suggestion span, .stay-night-suggestion strong, .stay-night-suggestion small { display: block; }
+.stay-night-suggestion strong { font-size: 12px; }
+.stay-night-suggestion small { margin-top: 4px; color: #a9b8ad; font-size: 11px; }
+.stay-night-suggestion button { flex: 0 0 auto; border: 1px solid #b6efc4; border-radius: 8px; padding: 9px 12px; color: #e6f4e8; background: transparent; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.stay-night-suggestion button:hover:not(:disabled) { color: #0e2419; background: #b6efc4; }
+.stay-night-suggestion button:disabled { opacity: .55; cursor: not-allowed; }
 .stay-tiers { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; border: 0; padding: 0; }
 .stay-tiers legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; }
 .stay-tiers label { cursor: pointer; border: 1px solid #405147; border-radius: 999px; padding: 8px 16px; font-size: 12px; }
@@ -68,5 +77,13 @@
 .stay-day li small { margin-top: 3px; color: #a9b8ad; font-size: 11px; }
 
 @media (max-width: 760px) {
-  .stay-planner { display: none; }
+  .stay-planner { box-sizing: border-box; width: calc(100% - 32px); margin-bottom: 56px; padding: 20px; }
+  .stay-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
+  .stay-tabs button { padding: 9px 8px; font-size: 10px; }
+  .stay-night-suggestion { align-items: stretch; flex-direction: column; }
+  .stay-night-suggestion button, .stay-action, .stay-estimate { width: 100%; justify-self: stretch; }
+  .stay-list, .stay-days { grid-template-columns: minmax(0, 1fr); }
+  .stay-nights label { align-items: stretch; flex-direction: column; }
+  .stay-nights select { max-width: 100%; box-sizing: border-box; }
+  .stay-totals div { align-items: flex-start; flex-wrap: wrap; padding: 11px 12px; font-size: 12px; }
 }

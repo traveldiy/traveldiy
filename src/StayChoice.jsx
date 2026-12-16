@@ -129,7 +129,7 @@ export default function StayChoice({ destination, user, value, onChange, placeId
       <div className="stay-choice-copy">
         <p className="eyebrow"><span><Star /></span> YOUR STAY</p>
         <h2 id="stay-choice-heading">Do you already have <em>a stay?</em></h2>
-        <p>Tell us first so every day starts and ends where you sleep. No stay yet? Pick a type and we’ll suggest places once your itinerary is ready.</p>
+        <p>Tell us if you already booked a stay. After your AI itinerary chooses an overnight area for each day, you can compare nearby hotels and hostels.</p>
       </div>
 
       <div className="stay-choice-body">

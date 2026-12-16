@@ -13,7 +13,7 @@ function Logo() {
   )
 }
 
-export default function SiteHeader({ isPlanner = false, isMyTrips = false, workingItineraryHref, onGetWorkingItinerary }) {
+export default function SiteHeader({ isPlanner = false, isMyTrips = false, workingItineraryHref, onGetWorkingItinerary, staysTarget = 'stay-choice' }) {
   const { user } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -27,7 +27,7 @@ export default function SiteHeader({ isPlanner = false, isMyTrips = false, worki
       <div className="nav-wrap">
         <Logo />
         <nav id="site-navigation" className={`nav-links${mobileMenuOpen ? ' is-open' : ''}`} aria-label="Main navigation">
-          {isPlanner && <a href="#stay-choice" onClick={(event) => navigateToSection(event, 'stay-choice')}>Stays</a>}
+          {isPlanner && <a href={`#${staysTarget}`} onClick={(event) => navigateToSection(event, staysTarget)}>Stays</a>}
           <a
             href={isPlanner ? '#places' : '/#destinations'}
             onClick={(event) => navigateToSection(event, 'places')}

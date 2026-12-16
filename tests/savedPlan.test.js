@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { restorePlan, serializePlan } from '../src/savedPlan.js'
 
 const places = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]
-const draft = [{ label: 'x', theme: 'Day one', places: [places[1], places[0]], stopInfo: { a: { startTime: '10:00', tip: 'Go early' }, b: { startTime: '09:00' } } }]
+const draft = [{ label: 'x', theme: 'Day one', overnightArea: 'Fort Kochi', places: [places[1], places[0]], stopInfo: { a: { startTime: '10:00', tip: 'Go early' }, b: { startTime: '09:00' } } }]
 const aiExtra = { summary: 'Nice trip', tips: ['Hydrate'] }
 
 test('an AI plan survives a save and restore round trip', () => {
@@ -11,6 +11,7 @@ test('an AI plan survives a save and restore round trip', () => {
   assert.equal(JSON.stringify(plan), JSON.stringify(JSON.parse(JSON.stringify(plan))))
   const restored = restorePlan(plan, places, (index) => `Day ${index}`)
   assert.deepEqual(restored.draft[0].places.map((place) => place.id), ['b', 'a'])
+  assert.equal(restored.draft[0].overnightArea, 'Fort Kochi')
   assert.equal(restored.draft[0].stopInfo.a.tip, 'Go early')
   assert.equal(restored.draft[0].label, 'Day 0')
   assert.equal(restored.aiExtra.summary, 'Nice trip')

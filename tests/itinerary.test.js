@@ -3,14 +3,15 @@ import test from 'node:test'
 import { destinations } from '../src/destinations.js'
 import { buildPrompt, itinerarySchema, validateItinerary } from '../server/itinerary.js'
 
-const input = { placeIds: ['a', 'b'], days: 2 }
+const input = { destination: destinations.find((item) => item.id === 'kochi'), placeIds: ['a', 'b'], days: 2 }
 const stop = (placeId) => ({ placeId, startTime: '09:00', tip: 'Go early.' })
+const day = (stops, overnightArea = 'Fort Kochi') => ({ theme: 'x', overnightArea, stops })
 
 test('itinerary schema is valid for strict OpenAI structured output', () => {
   assert.equal(itinerarySchema.type, 'object')
   assert.deepEqual(itinerarySchema.required, ['summary', 'days', 'tips'])
   assert.equal(itinerarySchema.additionalProperties, false)
-  assert.deepEqual(itinerarySchema.properties.days.items.required, ['theme', 'stops'])
+  assert.deepEqual(itinerarySchema.properties.days.items.required, ['theme', 'overnightArea', 'stops'])
   assert.equal(itinerarySchema.properties.days.items.additionalProperties, false)
   assert.equal(itinerarySchema.properties.days.items.properties.stops.items.additionalProperties, false)
   assert.deepEqual(
@@ -37,19 +38,24 @@ test('planner prompt includes venue context and schedules explicit scenic and pe
   assert.match(prompt, /visit context: Stroll the seafront/)
   assert.match(prompt, /schedule those visits at the stated time/)
   assert.match(prompt, /beaches and scenic viewpoints can suit early morning or late afternoon\/evening/)
+  assert.match(prompt, /overnightArea to exactly one of these area names/)
+  assert.match(prompt, /Fort Kochi \(approx hotel-area coordinates/)
+  assert.match(prompt, /Ernakulam \(approx hotel-area coordinates/)
   assert.doesNotMatch(prompt, /budget/i)
   assert.doesNotMatch(prompt, /id: chinese-fishing-nets/)
 })
 
 test('accepts an itinerary that uses each place once', () => {
-  const result = validateItinerary({ summary: 's', tips: ['t'], days: [{ theme: 'x', stops: [stop('a')] }, { theme: 'y', stops: [stop('b')] }] }, input)
+  const result = validateItinerary({ summary: 's', tips: ['t'], days: [day([stop('a')]), day([stop('b')])] }, input)
   assert.equal(result.days.length, 2)
+  assert.equal(result.days[0].overnightArea, 'Fort Kochi')
 })
 
 test('rejects invented, duplicated, or missing places and wrong day counts', () => {
   const make = (days) => ({ summary: 's', tips: [], days })
-  assert.equal(validateItinerary(make([{ theme: '', stops: [stop('a'), stop('zzz')] }, { theme: '', stops: [] }]), input), null)
-  assert.equal(validateItinerary(make([{ theme: '', stops: [stop('a')] }, { theme: '', stops: [stop('a')] }]), input), null)
-  assert.equal(validateItinerary(make([{ theme: '', stops: [stop('a')] }, { theme: '', stops: [] }]), input), null)
-  assert.equal(validateItinerary(make([{ theme: '', stops: [stop('a'), stop('b')] }]), input), null)
+  assert.equal(validateItinerary(make([day([stop('a'), stop('zzz')]), day([])]), input), null)
+  assert.equal(validateItinerary(make([day([stop('a')]), day([stop('a')])]), input), null)
+  assert.equal(validateItinerary(make([day([stop('a')]), day([])]), input), null)
+  assert.equal(validateItinerary(make([day([stop('a'), stop('b')])]), input), null)
+  assert.equal(validateItinerary(make([day([stop('a')], 'Ubud'), day([stop('b')])]), input), null)
 })

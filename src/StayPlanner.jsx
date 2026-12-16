@@ -39,12 +39,12 @@ export function StayCard({ hotel, currency, chosen, onChoose }) {
           <a href={hotel.mapsUrl} target="_blank" rel="noreferrer">View on map <Arrow diagonal /></a>
         </p>
       </div>
-      <button type="button" onClick={() => onChoose(hotel)} disabled={chosen}>{chosen ? '✓ Selected' : 'Choose this stay'}</button>
+      <button type="button" onClick={() => onChoose(hotel)}>{chosen ? '✓ Selected · assign here' : 'Choose this stay'}</button>
     </li>
   )
 }
 
-export default function StayPlanner({ destination, days, startTime, travelers, currency, transport, user, initialTier, initialStays, initialAssignments, onStaysChange }) {
+export default function StayPlanner({ destination, days, nightAreas = [], startTime, travelers, currency, transport, user, initialTier, initialStays, initialAssignments, onStaysChange }) {
   const nights = Math.max(days.length - 1, 1)
   const allPlaceIds = useMemo(() => [...new Set(days.flat())], [days])
   const signature = JSON.stringify([days, startTime, travelers, transport])
@@ -80,11 +80,21 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
     }
   }
 
-  function findStays(placeIds = focus?.placeIds || allPlaceIds, focusLabel = focus?.label) {
+  function findStays(
+    placeIds = focus?.placeIds || allPlaceIds,
+    focusLabel = focus?.label,
+    overnightArea = focus?.area,
+    nightIndex = focus?.nightIndex,
+  ) {
     setMode('recommend')
-    setFocus(focusLabel ? { placeIds, label: focusLabel } : null)
+    setFocus(focusLabel ? { placeIds, label: focusLabel, area: overnightArea, nightIndex } : null)
     return run('recommend', async () => {
-      setRecommendations(await apiPost('/api/stays/recommend', { destinationId: destination.id, placeIds, tier }))
+      setRecommendations(await apiPost('/api/stays/recommend', {
+        destinationId: destination.id,
+        placeIds,
+        tier,
+        ...(overnightArea && { overnightArea }),
+      }))
     })
   }
 
@@ -92,7 +102,18 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
     setStays((current) => (current.some((item) => item.key === stay.key) ? current : [...current, stay]))
   }
 
-  const chooseHotel = (hotel) => addStay({ key: hotel.id, name: hotel.name, hotelId: hotel.id, tier: hotel.tier, area: hotel.area, lat: hotel.lat, lng: hotel.lng })
+  function chooseHotel(hotel) {
+    const existingIndex = stays.findIndex((stay) => stay.key === hotel.id)
+    const stayIndex = existingIndex >= 0 ? existingIndex : stays.length
+    if (existingIndex < 0) {
+      addStay({ key: hotel.id, name: hotel.name, hotelId: hotel.id, tier: hotel.tier, area: hotel.area, lat: hotel.lat, lng: hotel.lng })
+    }
+    if (Number.isInteger(focus?.nightIndex)) {
+      setAssignments((current) => Array.from({ length: nights }, (_, index) => (
+        index === focus.nightIndex ? stayIndex : (current[index] < stays.length ? current[index] : 0)
+      )))
+    }
+  }
 
   function lookupOwn(event) {
     event.preventDefault()
@@ -130,8 +151,8 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
   if (!user) {
     return (
       <section className="stay-planner" id="stay-planner">
-        <p className="eyebrow"><span><Star /></span> STAY & COSTS</p>
-        <p className="stay-note">Log in to get stay recommendations and a cost, distance and time estimate for this plan.</p>
+        <p className="eyebrow"><span><Star /></span> STAYS FOR YOUR ITINERARY</p>
+        <p className="stay-note">Log in to see hotel suggestions matched to the AI-recommended overnight areas in your itinerary.</p>
       </section>
     )
   }
@@ -145,9 +166,9 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
 
   return (
     <section className="stay-planner" id="stay-planner" aria-labelledby="stay-heading">
-      <p className="eyebrow"><span><Star /></span> STAY & COSTS</p>
-      <h3 id="stay-heading">Where will you stay?</h3>
-      <p className="stay-note">Each day starts and ends at your stay. We’ll estimate distance, driving time, fuel and stay costs from real road routes.</p>
+      <p className="eyebrow"><span><Star /></span> STAYS FOR YOUR ITINERARY</p>
+      <h3 id="stay-heading">Choose a stay for each night</h3>
+      <p className="stay-note">The AI chose a practical overnight area for each day. Find 5-, 4- or 3-star hotels, or hostels, near that day’s stops and assign your picks to each night.</p>
 
       <div className="stay-tabs" role="radiogroup" aria-label="Stay option">
         <button type="button" role="radio" aria-checked={mode === 'recommend'} className={mode === 'recommend' ? 'is-active' : ''} onClick={() => setMode('recommend')}>Recommend stays</button>
@@ -156,6 +177,26 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
 
       {mode === 'recommend' ? (
         <div className="stay-panel">
+          {nightAreas.length > 0 && (
+            <div className="stay-night-suggestions" aria-label="AI-recommended overnight areas">
+              <h4>AI-recommended overnight areas</h4>
+              {nightAreas.slice(0, nights).map((area, index) => (
+                <div className="stay-night-suggestion" key={`${index}-${area || 'unknown'}`}>
+                  <span>
+                    <strong>Night {index + 1}</strong>
+                    <small>{area ? `After Day ${index + 1} · ${area}` : 'No overnight area was saved for this day. Regenerate the itinerary for a recommendation.'}</small>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy === 'recommend' || !area || !days[index]?.length}
+                    onClick={() => findStays(days[index], `Night ${index + 1} · ${area}`, area, index)}
+                  >
+                    {busy === 'recommend' && focus?.nightIndex === index ? 'Finding…' : `Find stays for Night ${index + 1}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <fieldset className="stay-tiers">
             <legend>Preferred stay type</legend>
             {tiers.map((option) => (
@@ -175,7 +216,12 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
               ))}
             </ul>
           ) : <p className="stay-note">We don’t have {tier} stays listed for {destination.name} yet.</p>)}
-          {recommendations?.hotels.length > 0 && <p className="stay-note">Prices are approximate public rates and change by date—check the hotel’s site before booking. Ranked by driving time to your places.</p>}
+          {recommendations && focus?.area && !recommendations.areaMatched && recommendations.hotels.length > 0 && (
+            <p className="stay-note" role="status">
+              No {tier} stays are listed in {focus.area}; showing options in other areas, ranked by travel to this day’s stops.
+            </p>
+          )}
+          {recommendations?.hotels.length > 0 && <p className="stay-note">Suggestions are matched to {focus?.label || 'your itinerary'} and ranked by road travel to its stops. Prices are approximate public rates, not live availability or booking quotes; check with the hotel before booking.</p>}
         </div>
       ) : (
         <form className="stay-panel" onSubmit={lookupOwn}>
@@ -198,7 +244,7 @@ export default function StayPlanner({ destination, days, startTime, travelers, c
 
       {stays.length > 0 && (
         <div className="stay-chosen">
-          <h4>Your stays</h4>
+          <h4>Your selected stays</h4>
           <ul>
             {stays.map((stay) => (
               <li key={stay.key}>

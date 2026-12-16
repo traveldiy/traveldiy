@@ -34,6 +34,15 @@ function pickPlaces(destination, placeIds) {
 
 const toPoint = (item, extra = {}) => ({ ...item, ...extra })
 
+export function stayCandidatesFor(destinationId, tier, overnightArea) {
+  const tierCandidates = hotels.filter((hotel) => hotel.destination === destinationId && hotel.tier === tier)
+  const areaCandidates = overnightArea ? tierCandidates.filter((hotel) => hotel.area === overnightArea) : tierCandidates
+  return {
+    candidates: areaCandidates.length ? areaCandidates : tierCandidates,
+    areaMatched: !overnightArea || areaCandidates.length > 0,
+  }
+}
+
 function matrixRouter(points, matrix) {
   const index = new Map(points.map((point, position) => [point.key, position]))
   return (a, b) => {
@@ -78,9 +87,14 @@ function publicHotel(hotel, rates, currency, extra = {}) {
 export async function recommendStays(body) {
   const destination = findDestination(body.destinationId)
   if (!TIERS.includes(body.tier)) throw new ApiError(400, 'Choose a stay type.')
+  const stayAreas = [...new Set(hotels.filter((hotel) => hotel.destination === destination.id).map((hotel) => hotel.area))]
+  if (body.overnightArea !== undefined && !stayAreas.includes(body.overnightArea)) {
+    throw new ApiError(400, 'Choose a valid overnight area.')
+  }
   const places = pickPlaces(destination, body.placeIds).map((place) => toPoint(place, { key: place.id }))
-  const candidates = hotels.filter((hotel) => hotel.destination === destination.id && hotel.tier === body.tier).map((hotel) => toPoint(hotel, { key: hotel.id }))
-  if (!candidates.length) return { hotels: [], currency: destination.localCurrency }
+  const { candidates: stayCandidates, areaMatched } = stayCandidatesFor(destination.id, body.tier, body.overnightArea)
+  const candidates = stayCandidates.map((hotel) => toPoint(hotel, { key: hotel.id }))
+  if (!candidates.length) return { hotels: [], currency: destination.localCurrency, areaMatched }
 
   const points = [...candidates, ...places]
   const route = matrixRouter(points, await roadMatrix(points))
@@ -98,6 +112,7 @@ export async function recommendStays(body) {
 
   return {
     currency: destination.localCurrency,
+    areaMatched,
     hotels: ranked.map((entry) => publicHotel(entry.hotel, rates, destination.localCurrency, {
       averageMinutes: Math.round(entry.averageMinutes),
       farthestKm: Math.round(entry.farthestKm * 10) / 10,

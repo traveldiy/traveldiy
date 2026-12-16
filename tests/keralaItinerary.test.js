@@ -74,6 +74,8 @@ test('Kerala prompt carries day count, interest, route, and must-visit context',
   assert.match(prompt, /Return viability "not_viable"/)
   assert.match(prompt, /If feasible, return viability "viable" and an empty viabilityReason/)
   assert.match(prompt, /Return exactly 2 day objects/)
+  assert.match(prompt, /genuine long-distance transfer between distant regions may have fewer stops/)
+  assert.match(prompt, /Never repeat a stop to meet a daily minimum/)
   assert.match(prompt, /scenic views, beaches and coast/)
   assert.match(prompt, /Must include at least one place in each required area: Kochi \(kochi\), Varkala \(varkala\)/)
   assert.match(prompt, /Must include these exact places: Varkala Cliff \(varkala-cliff\)/)
@@ -108,7 +110,7 @@ test('Kerala prompt keeps exact trip length binding when no must-visit places ar
   assert.match(prompt, /No individual place is mandatory/)
   assert.match(prompt, /do not treat an empty must-visit list as a missing requirement/)
   assert.match(retryPrompt, /previous draft failed server-side validation/i)
-  assert.match(retryPrompt, /exact day count, daily stop count, known place IDs, area requirements, overnight base names, or valid times/)
+  assert.match(retryPrompt, /exact day count, normal-day stop count, transfer-day exception, known place IDs, area requirements, overnight base names, or valid times/)
 })
 
 test('Kerala itinerary validator accepts distinct stops across required areas', () => {
@@ -116,6 +118,72 @@ test('Kerala itinerary validator accepts distinct stops across required areas', 
   assert.equal(result.days.length, 2)
   assert.equal(result.days[1].overnightArea, 'Varkala')
   assert.equal(result.days[1].stops[0].placeId, 'varkala-cliff')
+})
+
+test('Kerala itinerary validator allows fewer unique stops on an explained long regional transfer', () => {
+  const transferPlaces = ['soochipara-falls', 'edakkal-caves', 'munnar-tea-country', 'top-station']
+    .map((id) => keralaTripDestination.places.find((place) => place.id === id))
+  const transferInput = {
+    places: transferPlaces,
+    days: 2,
+    minStopsPerDay: 2,
+    requiredRegionIds: ['wayanad', 'munnar'],
+    mustVisitPlaceIds: [],
+    startAreaId: 'wayanad',
+    endAreaId: 'munnar',
+  }
+  const transferDays = [
+    day('Wayanad', [stop('soochipara-falls'), stop('edakkal-caves')]),
+    {
+      ...day('Munnar', [stop('munnar-tea-country')]),
+      travelNote: 'Long road transfer from Wayanad to Munnar; keep one stop after arrival.',
+    },
+  ]
+  const result = validateKeralaItinerary({ ...itinerary, days: transferDays }, transferInput)
+
+  assert.ok(result)
+  assert.equal(result.days[1].stops.length, 1)
+  assert.equal(result.days[1].stops[0].placeId, 'munnar-tea-country')
+  assert.equal(validateKeralaItinerary({
+    ...itinerary,
+    days: [transferDays[0], { ...transferDays[1], travelNote: '' }],
+  }, transferInput), null)
+  assert.equal(validateKeralaItinerary({
+    ...itinerary,
+    days: [transferDays[0], {
+      ...transferDays[1],
+      stops: [stop('soochipara-falls')],
+      travelNote: 'Long road transfer from Wayanad to Munnar.',
+    }],
+  }, transferInput), null)
+})
+
+test('Kerala itinerary validator permits a no-stop transfer day only with a real regional move and explanation', () => {
+  const transferPlaces = ['soochipara-falls', 'edakkal-caves', 'munnar-tea-country', 'top-station']
+    .map((id) => keralaTripDestination.places.find((place) => place.id === id))
+  const transferInput = {
+    places: transferPlaces,
+    days: 3,
+    minStopsPerDay: 2,
+    requiredRegionIds: ['wayanad', 'munnar'],
+    mustVisitPlaceIds: [],
+    startAreaId: 'wayanad',
+    endAreaId: 'munnar',
+  }
+  const result = validateKeralaItinerary({
+    ...itinerary,
+    days: [
+      day('Wayanad', [stop('soochipara-falls'), stop('edakkal-caves')]),
+      {
+        ...day('Munnar', []),
+        travelNote: 'Transfer from Wayanad to Munnar by road; allow time for the journey.',
+      },
+      day('Munnar', [stop('munnar-tea-country'), stop('top-station')]),
+    ],
+  }, transferInput)
+
+  assert.ok(result)
+  assert.equal(result.days[1].stops.length, 0)
 })
 
 test('Kerala itinerary validator rejects empty days, duplicate or unknown stops, and missing areas', () => {

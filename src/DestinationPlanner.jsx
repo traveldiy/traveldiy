@@ -12,6 +12,7 @@ import WeatherBackdrop from './WeatherBackdrop'
 import { defaultWeather, fetchWeather, weatherIcons } from './weather'
 import Itinerary from './Itinerary'
 import StayChoice from './StayChoice'
+import StayPlanner from './StayPlanner'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import GroupPlacesModal from './GroupPlacesModal'
 import { scrollToSection } from './scrollToSection'
@@ -145,6 +146,7 @@ export default function DestinationPlanner({
   const [weatherError, setWeatherError] = useState('')
   const [stayChoice, setStayChoice] = useState({ mode: 'need', tier: '4-star', own: null })
   const [stayState, setStayState] = useState({ stays: [], assignments: [] })
+  const [stayPlannerVersion, setStayPlannerVersion] = useState(0)
   const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
   const [tripsLoading, setTripsLoading] = useState(false)
   const [tripError, setTripError] = useState('')
@@ -375,9 +377,14 @@ export default function DestinationPlanner({
       setDraft(data.itinerary.days.map((day, index) => ({
         label: dateLabel(startDate, index),
         theme: day.theme,
+        overnightArea: day.overnightArea,
         places: day.stops.map((stop) => byId.get(stop.placeId)),
         stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
       })))
+      setStayState(stayChoice.mode === 'have' && stayChoice.own
+        ? { stays: [ownStay(stayChoice.own)], assignments: [] }
+        : { stays: [], assignments: [] })
+      setStayPlannerVersion((version) => version + 1)
       setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
       setWorkingEditActive(false)
       setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
@@ -450,6 +457,7 @@ export default function DestinationPlanner({
     const ownFallback = savedChoice?.mode === 'have' && savedChoice.own ? [ownStay(savedChoice.own)] : []
     const restoredStays = savedStays?.stays.length ? savedStays.stays : ownFallback
     setStayState({ stays: restoredStays, assignments: savedStays?.stays.length ? savedStays.assignments : [] })
+    setStayPlannerVersion((version) => version + 1)
     setDraft(restored ? restored.draft : makeDraft(trip.startDate, trip.days, places))
     setAiExtra(restored ? restored.aiExtra : null)
     setTripError('')
@@ -567,6 +575,7 @@ export default function DestinationPlanner({
     <>
       <SiteHeader
         isPlanner={!keralaAreaId}
+        staysTarget={draft ? 'stay-planner' : 'stay-choice'}
         workingItineraryHref={!keralaAreaId && mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
         onGetWorkingItinerary={!keralaAreaId ? () => openWorkingItinerary(mostRecentSavedTrip) : undefined}
       />
@@ -880,6 +889,24 @@ export default function DestinationPlanner({
             </div>
           </aside>
         </section>
+
+        {!keralaAreaId && draft && (
+          <StayPlanner
+            key={`${destination.id}:${openedTripId || 'draft'}:${stayPlannerVersion}`}
+            destination={destination}
+            days={draft.map((day) => day.places.map((place) => place.id))}
+            nightAreas={draft.map((day) => day.overnightArea)}
+            startTime={startTime}
+            travelers={travelers}
+            currency={destination.localCurrency}
+            transport={transport}
+            user={user}
+            initialTier={stayChoice.tier}
+            initialStays={stayState.stays}
+            initialAssignments={stayState.assignments}
+            onStaysChange={setStayState}
+          />
+        )}
 
         {!keralaAreaId && <section className="working-itinerary-cta" aria-labelledby="working-itinerary-heading">
           <div>

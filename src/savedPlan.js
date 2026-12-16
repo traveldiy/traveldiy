@@ -5,6 +5,7 @@ export function serializePlan(draft, aiExtra) {
     tips: aiExtra.tips,
     days: draft.map((day) => ({
       theme: day.theme || '',
+      overnightArea: day.overnightArea || '',
       stops: day.places.map((place) => ({
         placeId: place.id,
         startTime: day.stopInfo?.[place.id]?.startTime || '',
@@ -25,6 +26,7 @@ export function restorePlan(plan, places, labelFor) {
     days.push({
       label: labelFor(index),
       theme: text(day.theme),
+      overnightArea: text(day.overnightArea),
       places: day.stops.map((stop) => byId.get(stop.placeId)),
       stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, { startTime: text(stop.startTime), tip: text(stop.tip) }])),
     })
