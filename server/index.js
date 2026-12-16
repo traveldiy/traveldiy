@@ -6,6 +6,7 @@ import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, s
 import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, keralaPlanResponseSchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
+import { getOpenAIError } from './openaiErrors.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -168,15 +169,7 @@ async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel
   }
   if (!response.ok) {
     console.error('OpenAI error', response.status, JSON.stringify(data?.error || data).slice(0, 300))
-    if (response.status === 429 && data?.error?.code === 'insufficient_quota') {
-      throw new HttpError(503, 'The AI planner has reached its OpenAI usage limit. Please try again later.')
-    }
-    if (response.status === 429) throw new HttpError(503, 'The AI service is busy right now. Please try again shortly.')
-    if (response.status === 503) throw new HttpError(503, 'The AI service is temporarily unavailable. Please try again shortly.')
-    if (response.status === 401 || response.status === 403) {
-      throw new HttpError(503, 'The AI planner API key is invalid or does not have access. Please contact the site administrator.')
-    }
-    throw new HttpError(502, 'The AI service could not create a plan. Please try again.')
+    throw getOpenAIError(response.status, data?.error, response.headers.get('retry-after'))
   }
   if (data?.status === 'incomplete') {
     throw new HttpError(502, 'The AI response was cut off. Try selecting fewer places and try again.')
