@@ -718,6 +718,10 @@
     margin-left: 0;
   }
 
+  .kerala-trip-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .kerala-trip-route-fields {
     grid-template-columns: 1fr;
   }
