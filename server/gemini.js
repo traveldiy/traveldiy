@@ -34,11 +34,13 @@ export async function callGemini(prompt, schema, {
   try {
     data = await response.json()
   } catch {
-    throw new ApiError(502, 'The Gemini service returned an unreadable response. Please try again.')
+    if (response.ok) throw new ApiError(502, 'The Gemini service returned an unreadable response. Please try again.')
+    data = null
   }
   if (!response.ok) {
-    console.error('Gemini error', { status: response.status, code: data?.error?.status, model })
+    console.error('Gemini error', { status: response.status, code: data?.error?.code ?? data?.error?.status, model })
     if (response.status === 429) throw new ApiError(503, 'The Gemini service has reached a request or usage limit. Please try again later.')
+    if (response.status === 503) throw new ApiError(503, 'The Gemini service is temporarily unavailable. Please try again later.')
     if (response.status === 401 || response.status === 403) {
       throw new ApiError(503, 'The Gemini API key is invalid or does not have access. Please contact the site administrator.')
     }

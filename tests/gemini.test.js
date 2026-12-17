@@ -32,3 +32,17 @@ test('surfaces Gemini rate limits and incomplete responses', async () => {
     fetchImpl: async () => ({ ok: true, json: async () => ({ status: 'incomplete' }) }),
   }), (error) => error.status === 502 && /could not complete/.test(error.message))
 })
+
+test('reports Gemini 503 unavailability and logs the Interactions API error code', async (t) => {
+  const log = t.mock.method(console, 'error', () => {})
+  await assert.rejects(callGemini('prompt', {}, {
+    apiKey: 'test-key',
+    fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: { code: 'service_unavailable' } }) }),
+  }), (error) => error.status === 503 && /temporarily unavailable/.test(error.message))
+  assert.equal(log.mock.calls[0].arguments[1].code, 'service_unavailable')
+
+  await assert.rejects(callGemini('prompt', {}, {
+    apiKey: 'test-key',
+    fetchImpl: async () => ({ ok: false, status: 503, json: async () => { throw new SyntaxError('not JSON') } }),
+  }), (error) => error.status === 503 && /temporarily unavailable/.test(error.message))
+})
