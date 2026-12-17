@@ -331,8 +331,23 @@ test('Kerala itinerary edit request validates and keeps the existing itinerary c
 
   assert.equal(parsed.itinerary.days, 3)
   assert.equal(parsed.itinerary.schedule[2].stops.length, 0)
-  assert.match(buildKeralaEditPrompt(parsed), /airport or flight departure/)
-  assert.match(buildKeralaEditPrompt(parsed), /Make day 3 an airport departure day/)
+  const prompt = buildKeralaEditPrompt(parsed)
+  assert.match(prompt, /airport arrival or departure/)
+  assert.match(prompt, /Make day 3 an airport departure day/)
+  assert.match(prompt, /Each day can have at most 4 attraction stops/)
+  assert.match(prompt, /If Day 1 has attraction stops, at least one must be in Kochi/)
+  assert.match(prompt, /If Day 3 has attraction stops, at least one must be in Trivandrum/)
+  assert.match(prompt, /an airport is not an attraction stop and does not satisfy an attraction-area requirement/)
+  const airportPrompt = buildKeralaEditPrompt({
+    request: 'Travel from Cochin International Airport on day 1 and return to it on day 5.',
+    itinerary: {
+      ...parsed.itinerary,
+      days: 5,
+      tripPreferences: { ...parsed.itinerary.tripPreferences, endArea: 'munnar' },
+    },
+  })
+  assert.match(airportPrompt, /If Day 5 has attraction stops, at least one must be in Munnar/)
+  assert.match(airportPrompt, /airport outside the selected departure area/)
   assert.throws(() => parseKeralaItineraryEditRequest({
     request: 'Make day 3 an airport departure day.',
     itinerary: {

@@ -254,9 +254,10 @@ Traveler's edit request: ${JSON.stringify(request)}
 
 Rules:
 - Return exactly ${itinerary.days} days. Keep days not affected by the request as unchanged as practical, including their stop order. Modify only what is needed to satisfy the request.
-- Use only available place IDs, use each place at most once, keep every must-visit place, and include at least one place from each required area.
+- Use only available place IDs, use each place at most once, keep every must-visit place, and include at least one place from each required area. Each day can have at most 4 attraction stops.
+- If Day 1 has attraction stops, at least one must be in ${areaNames.get(preferences.startArea)}. If Day ${itinerary.days} has attraction stops, at least one must be in ${areaNames.get(preferences.endArea)}. These are the trip's existing arrival and departure area preferences; do not change them.
 - A day may have no attraction stops only when it is a transfer or departure day and its travelNote explains the plan. Keep at least one attraction stop somewhere in the full trip.
-- For an airport or flight departure, put the transfer in travelNote; do not invent an airport attraction ID, flight number, departure time, route duration, or fare. Recommend confirming airport and airline details.
+- For an airport arrival or departure, describe the transfer in that day's travelNote; an airport is not an attraction stop and does not satisfy an attraction-area requirement. If the traveler requests an airport outside the selected departure area, account for the transfer without pretending the airport is in that area. Do not invent an airport attraction ID, flight number, departure time, route duration, or fare. Recommend confirming airport and airline details.
 - Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Use an empty string only for a transfer-only day when the traveler leaves and will not stay overnight.
 - Use realistic 24-hour HH:MM start times for attraction stops. Keep tips short and grounded in the supplied context.
 - Return a concise summary and 3 to 5 general practical tips.`

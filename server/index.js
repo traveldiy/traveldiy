@@ -289,7 +289,7 @@ async function handleKeralaItineraryEdit(request, response) {
     allowEmptyDays: true,
   })
   if (!itinerary) {
-    throw new HttpError(502, 'The AI could not apply that change while keeping your itinerary valid. Try a more specific request.')
+    throw new HttpError(502, 'The AI could not apply that change while keeping your itinerary valid. It may conflict with your selected areas, must-visit places, or daily stop limit. Try a more specific request or rebuild with different trip preferences.')
   }
   send(response, 200, { itinerary, model: providerModel(provider) }, request)
 }
