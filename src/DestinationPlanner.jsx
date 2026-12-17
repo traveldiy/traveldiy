@@ -932,7 +932,7 @@ export default function DestinationPlanner({
           <div>
             <p className="eyebrow">THE NEXT LAYER</p>
             <h2>Thoughtful planning,<br /><em>with the details to match.</em></h2>
-            <p>AI itineraries are powered by GPT-6 Luna. Live route estimates and exchange-rate conversions are not currently connected.</p>
+            <p>AI helps create your itinerary. Live route estimates and exchange-rate conversions are not currently connected.</p>
           </div>
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
         </section>}

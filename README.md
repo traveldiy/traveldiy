@@ -49,7 +49,21 @@ The hero uses the locally stored `public/hero-journey.m4v` and a still poster fr
 1. Create an API key at https://platform.openai.com/api-keys and add `OPENAI_API_KEY=...` to `.env.local` (optional: `OPENAI_MODEL`, default `gpt-6-luna`). Do not use a `VITE_` prefix.
 2. Run the API in one terminal: `npm run api` (port 8787). Run the app in another: `npm run dev` (Vite proxies `/api`).
 
-GPT-6 Luna API usage is billed by tokens; check [OpenAI's current pricing](https://developers.openai.com/api/docs/pricing) and configure usage limits in your OpenAI account. The API verifies the user's Firebase login, accepts only known place IDs, rate-limits to 2 plans/minute and 20/day per user (200/day overall, adjustable with `GLOBAL_DAILY_LIMIT`), and rejects AI output that invents or drops places. Requests disable response storage; AI plans are not saved to Firestore. Deploying needs a host for `server/` (limits are in memory and reset on restart). Set `OPENAI_API_KEY` in the deployment's server-side environment variables.
+GPT-6 Luna API usage is billed by tokens; check [OpenAI's current pricing](https://developers.openai.com/api/docs/pricing) and configure usage limits in your OpenAI account. The API verifies the user's Firebase login, accepts only known place IDs, rate-limits to 2 plans/minute and 20/day per user (200/day overall, adjustable with `GLOBAL_DAILY_LIMIT`), and rejects AI output that invents or drops places. Requests disable response storage; AI plans are saved to Firestore only when a user chooses to save them. Deploying needs a host for `server/`. Set `OPENAI_API_KEY` in the deployment's server-side environment variables. Daily limits are in memory and are not shared across instances.
+
+### Optional Gemini routing
+
+Set the following **server-side** environment variables to route each user's first AI planner request in a rolling minute to OpenAI and their second to Gemini:
+
+- `AI_SECOND_PROVIDER=gemini`
+- `GEMINI_API_KEY`: a Gemini API key; optionally set `GEMINI_MODEL` (defaults to `gemini-4-hydrogen`).
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: the JSON credentials of a service account with access to the existing Firestore database. Its `project_id` must match `VITE_FIREBASE_PROJECT_ID`. Use a least-privilege service account, store its credentials only in the server's secret environment, and never use a `VITE_` prefix.
+
+This requires Node.js 22 or later. A Firestore transaction stores request timestamps under `_aiRouting` with hashed user IDs and enforces the two-request rolling limit across server instances. Existing Firestore rules deny client access to this collection; verify that no other deployed rule grants access. The documents persist until administratively removed. Firestore reads/writes may incur charges.
+
+Automatic validation retries within a single Kerala request use the same provider as that request and may result in an additional provider call. The routing is not an automatic fallback when the first OpenAI call fails, and does not enforce provider-level daily/token quotas. Gemini and OpenAI can each rate-limit or charge for usage; check account limits and pricing. If shared routing is unavailable or Gemini is misconfigured, the API reports an error instead of routing unpredictably. Unset `AI_SECOND_PROVIDER` to retain OpenAI-only behavior.
+
+Gemini free-tier inputs and outputs may be used to improve Google's products; Google requires paid services for API clients available to users in the EEA, UK, or Switzerland. Review [Gemini's terms](https://aistudio.google.com/docs/terms) and [pricing](https://aistudio.google.com/docs/pricing) before enabling it. Both providers receive trip details necessary to generate itineraries.
 
 ## Foreca weather forecasts
 

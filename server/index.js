@@ -7,9 +7,12 @@ import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema,
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
 import { getOpenAIError } from './openaiErrors.js'
+import { reserveAiProvider } from './aiRouting.js'
+import { callGemini } from './gemini.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen'
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,https://traveldiy.vercel.app').split(',')
 const USER_LIMIT = { perMinute: 2, perDay: 20 }
@@ -195,15 +198,39 @@ async function callOpenAI(prompt, schema = itinerarySchema, schemaName = 'travel
   }
 }
 
+async function selectAiProvider(uid) {
+  const secondProvider = process.env.AI_SECOND_PROVIDER
+  if (secondProvider && secondProvider !== 'gemini') {
+    throw new HttpError(503, 'AI provider routing is not configured correctly. Please contact the site administrator.')
+  }
+  if (secondProvider === 'gemini' && !process.env.GEMINI_API_KEY) {
+    throw new HttpError(503, 'The Gemini planner is not configured. Please contact the site administrator.')
+  }
+  checkRateLimit(uid)
+  const provider = secondProvider === 'gemini' ? await reserveAiProvider(uid) : 'openai'
+  console.info('AI provider selected', { provider, model: providerModel(provider) })
+  return provider
+}
+
+function callAi(provider, prompt, schema = itinerarySchema, schemaName = 'travel_itinerary', timeoutMs = 45_000) {
+  return provider === 'gemini'
+    ? callGemini(prompt, schema, { model: GEMINI_MODEL, timeoutMs })
+    : callOpenAI(prompt, schema, schemaName, timeoutMs)
+}
+
+function providerModel(provider) {
+  return provider === 'gemini' ? GEMINI_MODEL : MODEL
+}
+
 async function handlePlan(request, response) {
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseRequest(await readJson(request))
-  checkRateLimit(uid)
-  const raw = await callOpenAI(buildPrompt(input))
+  const provider = await selectAiProvider(uid)
+  const raw = await callAi(provider, buildPrompt(input))
   const itinerary = validateItinerary(raw, input)
   if (!itinerary) throw new HttpError(502, 'The AI plan did not match your selected places. Please try again.')
-  send(response, 200, { itinerary, model: MODEL }, request)
+  send(response, 200, { itinerary, model: providerModel(provider) }, request)
 }
 
 function rejectNonViableKeralaPlan(raw, days) {
@@ -219,16 +246,17 @@ async function handleKeralaPlan(request, response) {
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseKeralaPlanRequest(await readJson(request))
-  checkRateLimit(uid)
+  const provider = await selectAiProvider(uid)
   const startedAt = Date.now()
-  let raw = await callOpenAI(buildKeralaPrompt(input), keralaPlanResponseSchema, 'kerala_trip_itinerary')
+  let raw = await callAi(provider, buildKeralaPrompt(input), keralaPlanResponseSchema, 'kerala_trip_itinerary')
   rejectNonViableKeralaPlan(raw, input.days)
   let itinerary = validateKeralaItinerary(raw, input)
   if (!itinerary) {
     console.warn('Kerala itinerary failed validation; retrying with explicit constraint reminders.')
     const remainingMs = 52_000 - (Date.now() - startedAt)
     if (remainingMs >= 5_000) {
-      raw = await callOpenAI(
+      raw = await callAi(
+        provider,
         buildKeralaPrompt(input, { retry: true }),
         keralaPlanResponseSchema,
         'kerala_trip_itinerary',
@@ -241,15 +269,15 @@ async function handleKeralaPlan(request, response) {
   if (!itinerary) {
     throw new HttpError(502, `The AI could not produce a valid ${input.days}-day plan using your selected places and area requirements. Please try again or adjust your preferences.`)
   }
-  send(response, 200, { itinerary, model: MODEL }, request)
+  send(response, 200, { itinerary, model: providerModel(provider) }, request)
 }
 
 async function handleKeralaItineraryEdit(request, response) {
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseKeralaItineraryEditRequest(await readJson(request))
-  checkRateLimit(uid)
-  const raw = await callOpenAI(buildKeralaEditPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary_edit')
+  const provider = await selectAiProvider(uid)
+  const raw = await callAi(provider, buildKeralaEditPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary_edit')
   const itinerary = validateKeralaItinerary(raw, {
     places: keralaTripDestination.places,
     days: input.itinerary.days,
@@ -263,7 +291,7 @@ async function handleKeralaItineraryEdit(request, response) {
   if (!itinerary) {
     throw new HttpError(502, 'The AI could not apply that change while keeping your itinerary valid. Try a more specific request.')
   }
-  send(response, 200, { itinerary, model: MODEL }, request)
+  send(response, 200, { itinerary, model: providerModel(provider) }, request)
 }
 
 const lookupRoutes = {
