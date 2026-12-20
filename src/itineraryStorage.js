@@ -1,5 +1,6 @@
 import { sanitizeStayChoice, sanitizeStayState } from './savedPlan.js'
 import { keralaInterests, keralaPlanningAreas } from './keralaPlaces.js'
+import { normalizeArrivalPoint } from './arrivalPoint.js'
 
 const diets = new Set(['ANY', 'VEGETARIAN', 'PURE_VEGETARIAN', 'VEGAN'])
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -22,6 +23,7 @@ export function scheduleFromDraft(draft) {
     theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
     travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
     overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
+    ...(day.arrivalPoint ? { arrivalPoint: day.arrivalPoint } : {}),
     stops: day.places.map((place) => ({
       placeId: place.id,
       startTime: typeof day.stopInfo?.[place.id]?.startTime === 'string' ? day.stopInfo[place.id].startTime : '',
@@ -41,6 +43,8 @@ export function normalizeWorkingItinerary(value, destination) {
   const schedule = []
   for (const [index, day] of value.schedule.entries()) {
     if (!day || !Array.isArray(day.stops)) return null
+    const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
+    if (day.arrivalPoint != null && !arrivalPoint) return null
     const stops = []
     for (const stop of day.stops) {
       if (!stop || typeof stop.placeId !== 'string' || !knownPlaces.has(stop.placeId) || seen.has(stop.placeId)) return null
@@ -56,6 +60,7 @@ export function normalizeWorkingItinerary(value, destination) {
       theme: typeof day.theme === 'string' ? day.theme.slice(0, 120) : '',
       travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
       overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
+      ...(arrivalPoint ? { arrivalPoint } : {}),
       stops,
     })
   }
@@ -185,13 +190,14 @@ export function writeKeralaFavoritePlaceIds(placeIds) {
   window.localStorage.setItem(keralaFavoritePlacesKey, JSON.stringify([...new Set(placeIds)]))
 }
 
-export function mapsDirectionsUrl(point, transport = 'DRIVE') {
+export function mapsDirectionsUrl(point, transport = 'DRIVE', origin = null) {
   if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null
   const params = new URLSearchParams({
     api: '1',
     destination: `${point.lat},${point.lng}`,
     travelmode: transport === 'TRANSIT' ? 'transit' : 'driving',
   })
+  if (origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lng)) params.set('origin', `${origin.lat},${origin.lng}`)
   return `https://www.google.com/maps/dir/?${params}`
 }
 

@@ -170,6 +170,11 @@ export default function DestinationPlanner({
     [destination.places, selectedIds],
   )
 
+  const weatherByDate = useMemo(
+    () => new Map((weather.daily || []).map((day) => [`${destination.id}:${day.date}`, day])),
+    [weather.daily, destination.id],
+  )
+
   useEffect(() => {
     const dayCount = Number(days)
     if (keralaAreaId || !startDate || !Number.isInteger(dayCount) || dayCount < 1 || dayCount > 14) {
@@ -374,7 +379,7 @@ export default function DestinationPlanner({
         }),
       })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'The AI planner is unavailable right now.')
+      if (!response.ok) throw new Error(data.error || 'The planner is unavailable right now.')
       const byId = new Map(selectedPlaces.map((place) => [place.id, place]))
       setDraft(data.itinerary.days.map((day, index) => ({
         label: dateLabel(startDate, index),
@@ -391,7 +396,7 @@ export default function DestinationPlanner({
       setWorkingEditActive(false)
       setTimeout(() => document.getElementById('itinerary-draft')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     } catch (error) {
-      setAiError(error instanceof TypeError ? 'Could not reach the AI planner. Make sure the API server is running.' : error.message)
+      setAiError(error instanceof TypeError ? 'Could not reach the planner. Make sure the API server is running.' : error.message)
     } finally {
       aiRequestInFlight.current = false
       setAiLoading(false)
@@ -631,6 +636,8 @@ export default function DestinationPlanner({
               aiExtra={aiExtra}
               nightStays={nightStaysFor(stayState, draft.length)}
               dietLabel={dietOptions.find((option) => option.value === dietPreference).label}
+              weatherByDate={weatherByDate}
+              tripStartDate={startDate}
               onEditPlaces={modifyItinerary}
               onOpenPlace={setDetailPlace}
             />
@@ -864,18 +871,18 @@ export default function DestinationPlanner({
               </fieldset>
               <p className="form-note">
                 {draft
-                  ? 'Changing this updates your working itinerary’s restaurant search. Re-plan to apply it to AI-generated advice.'
+                  ? 'Changing this updates your working itinerary’s restaurant search. Re-plan to apply it to the generated advice.'
                   : 'Your preference guides the Google Maps restaurant search in your working itinerary.'}
               </p>
               <button className="button planner-primary planner-submit" type="submit" disabled={!user || !selectedPlaces.length || aiLoading}>
-                {aiLoading ? 'Planning with AI…' : user ? 'Plan my trip with AI' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
+                {aiLoading ? 'Planning your trip…' : user ? 'Plan my trip' : 'Log in to plan your trip'} <span aria-hidden="true"><Arrow diagonal /></span>
               </button>
               {aiError && <p className="trip-error ai-error" role="alert">{aiError}</p>}
               </form>
 
               {draft && (
                 <section className="draft-plan" aria-live="polite">
-                <p className="eyebrow"><span><Star /></span> {aiExtra ? 'AI ITINERARY READY' : 'ITINERARY READY'}</p>
+                <p className="eyebrow"><span><Star /></span> {aiExtra ? 'ITINERARY READY' : 'ITINERARY READY'}</p>
                 <h3>{startDate ? `Starting ${startDate}` : 'Your itinerary'}</h3>
                 <p className="draft-meta">
                   {draft.length} {draft.length === 1 ? 'day' : 'days'} · {travelers} {Number(travelers) === 1 ? 'traveler' : 'travelers'} · {transport === 'DRIVE' ? 'Driving' : 'Public transit'}
@@ -932,7 +939,7 @@ export default function DestinationPlanner({
           <div>
             <p className="eyebrow">THE NEXT LAYER</p>
             <h2>Thoughtful planning,<br /><em>with the details to match.</em></h2>
-            <p>AI helps create your itinerary. Live route estimates and exchange-rate conversions are not currently connected.</p>
+            <p>Your itinerary is built from our curated place data. Live route estimates and exchange-rate conversions are not currently connected.</p>
           </div>
           <a className="destination-back" href="/#destinations">← Explore another destination</a>
         </section>}

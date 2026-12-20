@@ -1,5 +1,6 @@
 import { keralaPlanningAreas } from '../src/keralaPlaces.js'
 import { keralaTripDestination } from '../src/destinations.js'
+import { normalizeArrivalPoint } from '../src/arrivalPoint.js'
 import { hotels } from '../src/hotels.js'
 
 const dietText = {
@@ -379,6 +380,8 @@ export function validateKeralaItinerary(raw, {
       typeof day.overnightArea !== 'string' ||
       (!areaNames.has(day.overnightArea) && !(allowEmptyDays && day.stops.length === 0 && day.overnightArea === ''))) return null
 
+    const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
+    if (day.arrivalPoint != null && !arrivalPoint) return null
     const travelNote = clean(day.travelNote, 240)
     if (day.stops.length === 0 && !travelNote.trim()) return null
     const stops = []
@@ -407,6 +410,7 @@ export function validateKeralaItinerary(raw, {
       theme: clean(day.theme, 80),
       travelNote,
       overnightArea: day.overnightArea,
+      ...(arrivalPoint ? { arrivalPoint } : {}),
       stops,
     })
   }

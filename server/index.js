@@ -9,6 +9,7 @@ import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keral
 import { getOpenAIError } from './openaiErrors.js'
 import { reserveAiProvider } from './aiRouting.js'
 import { callGemini } from './gemini.js'
+import { applyKeralaEdit, planDestinationItinerary, planKeralaItinerary } from './planner.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -222,7 +223,26 @@ function providerModel(provider) {
   return provider === 'gemini' ? GEMINI_MODEL : MODEL
 }
 
+const PLANNER_MODEL = 'algorithmic-planner'
+
+// The built-in planner is the default; set PLANNER_ENGINE=ai to use the OpenAI/Gemini path instead.
+function useAiPlanner() {
+  return process.env.PLANNER_ENGINE === 'ai'
+}
+
 async function handlePlan(request, response) {
+  if (!useAiPlanner()) {
+    const uid = await authenticate(request)
+    checkLookupLimit(uid)
+    const input = parseRequest(await readJson(request))
+    const itinerary = validateItinerary(planDestinationItinerary(input), input)
+    if (!itinerary) {
+      console.error('Algorithmic plan failed validation', { destination: input.destination.id, days: input.days })
+      throw new HttpError(500, 'The planner could not build a valid itinerary for these details. Try different places or trip length.')
+    }
+    send(response, 200, { itinerary, model: PLANNER_MODEL }, request)
+    return
+  }
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseRequest(await readJson(request))
@@ -243,6 +263,18 @@ function rejectNonViableKeralaPlan(raw, days) {
 }
 
 async function handleKeralaPlan(request, response) {
+  if (!useAiPlanner()) {
+    const uid = await authenticate(request)
+    checkLookupLimit(uid)
+    const input = parseKeralaPlanRequest(await readJson(request))
+    const itinerary = validateKeralaItinerary(planKeralaItinerary(input), input)
+    if (!itinerary) {
+      console.error('Algorithmic Kerala plan failed validation', { days: input.days, startArea: input.startAreaId, endArea: input.endAreaId })
+      throw new HttpError(422, `The planner could not build a valid ${input.days}-day plan with these places and areas. Add days, choose fewer must-visit areas, or add more interests.`)
+    }
+    send(response, 200, { itinerary, model: PLANNER_MODEL }, request)
+    return
+  }
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseKeralaPlanRequest(await readJson(request))
@@ -272,7 +304,34 @@ async function handleKeralaPlan(request, response) {
   send(response, 200, { itinerary, model: providerModel(provider) }, request)
 }
 
+function keralaEditValidationInput(input) {
+  return {
+    places: keralaTripDestination.places,
+    days: input.itinerary.days,
+    requiredRegionIds: input.itinerary.tripPreferences.requiredRegionIds,
+    mustVisitPlaceIds: input.itinerary.tripPreferences.mustVisitPlaceIds,
+    minStopsPerDay: 0,
+    startAreaId: input.itinerary.tripPreferences.startArea,
+    endAreaId: input.itinerary.tripPreferences.endArea,
+    allowEmptyDays: true,
+  }
+}
+
 async function handleKeralaItineraryEdit(request, response) {
+  if (!useAiPlanner()) {
+    const uid = await authenticate(request)
+    checkLookupLimit(uid)
+    const input = parseKeralaItineraryEditRequest(await readJson(request))
+    if (!input.action) throw new HttpError(400, 'Choose a change to apply to your itinerary.')
+    const { itinerary: edited, notes } = applyKeralaEdit(input.itinerary, input.action)
+    const itinerary = validateKeralaItinerary(edited, keralaEditValidationInput(input))
+    if (!itinerary) {
+      console.error('Algorithmic itinerary edit failed validation', { type: input.action.type })
+      throw new HttpError(422, 'That change would break your itinerary. Try a different change.')
+    }
+    send(response, 200, { itinerary, notes, model: PLANNER_MODEL }, request)
+    return
+  }
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
   const uid = await authenticate(request)
   const input = parseKeralaItineraryEditRequest(await readJson(request))

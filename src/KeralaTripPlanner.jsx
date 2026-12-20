@@ -110,6 +110,7 @@ function restoreDraft() {
       theme: day.theme,
       travelNote: day.travelNote,
       overnightArea: day.overnightArea,
+      arrivalPoint: day.arrivalPoint,
       places: day.stops.map((stop) => placeById.get(stop.placeId)),
       stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, { startTime: stop.startTime, tip: stop.tip }])),
     }))
@@ -167,7 +168,17 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
   const [isGenerating, setIsGenerating] = useState(false)
   const generationInFlight = useRef(false)
   const [isEditingItinerary, setIsEditingItinerary] = useState(false)
-  const [editRequest, setEditRequest] = useState('')
+  const [editType, setEditType] = useState('remove_place')
+  const [editDay, setEditDay] = useState(1)
+  const [editWithDay, setEditWithDay] = useState(2)
+  const [editPlaceId, setEditPlaceId] = useState('')
+  const [editTime, setEditTime] = useState('')
+  const [arrivalKind, setArrivalKind] = useState('station')
+  const [arrivalQuery, setArrivalQuery] = useState('')
+  const [arrivalResults, setArrivalResults] = useState([])
+  const [arrivalLocation, setArrivalLocation] = useState(null)
+  const [searchingArrival, setSearchingArrival] = useState(false)
+  const [editNotes, setEditNotes] = useState([])
   const [editError, setEditError] = useState('')
   const [saving, setSaving] = useState(false)
   const [generationError, setGenerationError] = useState('')
@@ -467,16 +478,58 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
     }
   }
 
+  async function searchArrival() {
+    setEditError('')
+    setArrivalResults([])
+    setArrivalLocation(null)
+    if (arrivalQuery.trim().length < 3) {
+      setEditError('Enter at least three characters to search for a location.')
+      return
+    }
+    setSearchingArrival(true)
+    try {
+      const token = await auth?.currentUser?.getIdToken()
+      if (!token) throw new Error('Log in with a verified account to search for a location.')
+      const response = await fetch('/api/stays/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(await appCheckHeaders()) },
+        body: JSON.stringify({ destinationId: 'kerala', query: arrivalQuery.trim() }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(response.status === 404 ? 'No locations found. Try a different name or nearby area.' : data.error || 'Could not search the map.')
+      setArrivalResults(data.results)
+    } catch (error) {
+      setEditError(error instanceof TypeError ? 'Could not reach the map search. Check your connection and try again.' : error.message)
+    } finally {
+      setSearchingArrival(false)
+    }
+  }
+
   async function editItinerary(event) {
     event.preventDefault()
     setEditError('')
-    const request = editRequest.trim()
-    if (!request) {
-      setEditError('Describe the change you would like to make.')
+    setEditNotes([])
+    const needsPlace = editType === 'remove_place' || editType === 'move_place'
+    const placeId = needsPlace ? (editPlaceId || draft?.flatMap((day) => day.places)[0]?.id || '') : ''
+    if (needsPlace && !placeId) {
+      setEditError('Choose a place first.')
       return
     }
+    const action = { type: editType, day: Number(editDay), withDay: Number(editWithDay), placeId, time: editTime }
+    if (editType === 'airport_arrival' || editType === 'arrival_place') {
+      if (!arrivalLocation) {
+        setEditError('Search for and select your arrival location first.')
+        return
+      }
+      action.type = 'arrival'
+      action.location = { name: arrivalLocation.name, lat: arrivalLocation.lat, lng: arrivalLocation.lng, kind: editType === 'airport_arrival' ? 'airport' : arrivalKind }
+    } else if (editType === 'airport_departure') {
+      action.type = 'airport'
+      action.direction = 'departure'
+    }
+    if (editType === 'clear_day') action.leaving = false
     if (draftNeedsRefresh) {
-      setEditError('Your favorite places changed. Rebuild the itinerary before asking AI to edit it.')
+      setEditError('Your favorite places changed. Rebuild the itinerary before editing it.')
       return
     }
     const itinerary = currentWorkingItinerary()
@@ -504,7 +557,8 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
           theme: day.theme,
           travelNote: day.travelNote,
           overnightArea: day.overnightArea,
-          stops: day.stops.map(({ placeId, startTime }) => ({ placeId, startTime })),
+          arrivalPoint: day.arrivalPoint,
+          stops: day.stops.map(({ placeId, startTime, tip }) => ({ placeId, startTime, tip })),
         })),
       }
       const response = await fetch('/api/kerala-itinerary-edit', {
@@ -514,10 +568,10 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
           Authorization: `Bearer ${token}`,
           ...(await appCheckHeaders()),
         },
-        body: JSON.stringify({ itinerary: editContext, request }),
+        body: JSON.stringify({ itinerary: editContext, action }),
       })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'The AI could not update this itinerary right now.')
+      if (!response.ok) throw new Error(data.error || 'Could not update this itinerary right now.')
 
       const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
       const nextDraft = data.itinerary.days.map((day, index) => {
@@ -528,6 +582,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
           theme: day.theme,
           travelNote: day.travelNote,
           overnightArea: day.overnightArea,
+          arrivalPoint: day.arrivalPoint,
           places,
           stopInfo: Object.fromEntries(day.stops.map((stop) => [stop.placeId, stop])),
         }
@@ -536,11 +591,13 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
       setAiExtra({ summary: data.itinerary.summary, tips: data.itinerary.tips })
       setHasSavedItinerary(false)
       setSaveError('')
-      setEditRequest('')
-      setTimeout(() => document.getElementById('kerala-itinerary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+      setEditPlaceId('')
+      setArrivalLocation(null)
+      setArrivalResults([])
+      setEditNotes(Array.isArray(data.notes) ? data.notes : [])
     } catch (error) {
       setEditError(error instanceof TypeError
-        ? 'Could not reach the AI editing service. Check your connection and try again.'
+        ? 'Could not reach the editing service. Check your connection and try again.'
         : error.message)
     } finally {
       setIsEditingItinerary(false)
@@ -903,23 +960,84 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                 <div>
                   <p className="kerala-trip-eyebrow">MAKE IT YOURS</p>
                   <h3 id="kerala-trip-ai-edit-heading">Want to change a day?</h3>
-                  <p>Tell the AI what you’d like to change. It will keep the rest of your plan and must-visit places intact where possible.</p>
+                  <p>Pick a change. We’ll adjust times and move stops where possible, while keeping your must-visits.</p>
                 </div>
                 <form onSubmit={editItinerary}>
-                  <label htmlFor="kerala-trip-edit-request">Your change request</label>
-                  <textarea
-                    id="kerala-trip-edit-request"
-                    value={editRequest}
-                    onChange={(event) => setEditRequest(event.target.value)}
-                    maxLength={1000}
-                    placeholder="For example: On day 5, replace sightseeing with travel to Kochi airport for my flight home. I’ll add my flight time later."
-                    required
-                    disabled={isEditingItinerary || draftNeedsRefresh}
-                  />
-                  <button type="submit" disabled={!user || authLoading || isEditingItinerary || draftNeedsRefresh || !editRequest.trim()}>
-                    {isEditingItinerary ? 'Updating your itinerary…' : 'Ask AI to update my itinerary'}
+                  <label htmlFor="kerala-trip-edit-type">Change</label>
+                  <select id="kerala-trip-edit-type" value={editType} onChange={(event) => { setEditType(event.target.value); setArrivalLocation(null); setArrivalResults([]) }} disabled={isEditingItinerary || searchingArrival || draftNeedsRefresh}>
+                    <option value="remove_place">Remove a place</option>
+                    <option value="move_place">Move a place to another day</option>
+                    <option value="swap_days">Swap two days</option>
+                    <option value="clear_day">Make a day free</option>
+                    <option value="airport_arrival">Airport arrival on a day</option>
+                    <option value="arrival_place">Start from another arrival point</option>
+                    <option value="airport_departure">Airport departure on a day</option>
+                  </select>
+                  {(editType === 'remove_place' || editType === 'move_place') && (
+                    <>
+                      <label htmlFor="kerala-trip-edit-place">Place</label>
+                      <select id="kerala-trip-edit-place" value={editPlaceId || draft.flatMap((day) => day.places)[0]?.id || ''} onChange={(event) => setEditPlaceId(event.target.value)} disabled={isEditingItinerary || draftNeedsRefresh}>
+                        {draft.flatMap((day, index) => day.places.map((place) => (
+                          <option key={place.id} value={place.id}>Day {index + 1}: {place.name}</option>
+                        )))}
+                      </select>
+                    </>
+                  )}
+                  {editType !== 'remove_place' && (
+                    <>
+                      <label htmlFor="kerala-trip-edit-day">{editType === 'move_place' ? 'Move to day' : 'Day'}</label>
+                      <select id="kerala-trip-edit-day" value={editDay} onChange={(event) => setEditDay(event.target.value)} disabled={isEditingItinerary || draftNeedsRefresh}>
+                        {draft.map((_, index) => <option key={index} value={index + 1}>Day {index + 1}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {editType === 'swap_days' && (
+                    <>
+                      <label htmlFor="kerala-trip-edit-with-day">With day</label>
+                      <select id="kerala-trip-edit-with-day" value={editWithDay} onChange={(event) => setEditWithDay(event.target.value)} disabled={isEditingItinerary || draftNeedsRefresh}>
+                        {draft.map((_, index) => <option key={index} value={index + 1}>Day {index + 1}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {(editType === 'airport_arrival' || editType === 'arrival_place') && (
+                    <>
+                      {editType === 'arrival_place' && (
+                        <>
+                          <label htmlFor="kerala-arrival-kind">Arrival type</label>
+                          <select id="kerala-arrival-kind" value={arrivalKind} onChange={(event) => setArrivalKind(event.target.value)} disabled={isEditingItinerary || searchingArrival || draftNeedsRefresh}>
+                            <option value="station">Railway station</option>
+                            <option value="bus">Bus station</option>
+                            <option value="ferry">Ferry terminal</option>
+                            <option value="landmark">Town or landmark</option>
+                          </select>
+                        </>
+                      )}
+                      <label htmlFor="kerala-arrival-search">Search for your starting point</label>
+                      <input id="kerala-arrival-search" type="search" value={arrivalQuery} onChange={(event) => { setArrivalQuery(event.target.value); setArrivalLocation(null); setArrivalResults([]) }} placeholder="e.g. Aluva railway station" maxLength={120} disabled={isEditingItinerary || searchingArrival || draftNeedsRefresh} />
+                      <button type="button" onClick={searchArrival} disabled={!user || authLoading || searchingArrival || isEditingItinerary || draftNeedsRefresh}>{searchingArrival ? 'Searching…' : 'Search map'}</button>
+                      {arrivalResults.length > 0 && (
+                        <>
+                          <label htmlFor="kerala-arrival-result">Choose the correct location</label>
+                          <select id="kerala-arrival-result" value={arrivalLocation ? String(arrivalResults.indexOf(arrivalLocation)) : ''} onChange={(event) => setArrivalLocation(event.target.value === '' ? null : arrivalResults[Number(event.target.value)])} disabled={isEditingItinerary || searchingArrival}>
+                            <option value="">Select a result</option>
+                            {arrivalResults.map((item, index) => <option key={`${item.lat}:${item.lng}:${index}`} value={index}>{item.displayName}</option>)}
+                          </select>
+                        </>
+                      )}
+                      <small>Map search uses OpenStreetMap and Photon. Check the result before selecting it.</small>
+                    </>
+                  )}
+                  {(editType === 'airport_arrival' || editType === 'airport_departure' || editType === 'arrival_place') && (
+                    <>
+                      <label htmlFor="kerala-trip-edit-time">{editType === 'arrival_place' ? 'Arrival time' : 'Flight time'} (optional)</label>
+                      <input id="kerala-trip-edit-time" type="time" value={editTime} onChange={(event) => setEditTime(event.target.value)} disabled={isEditingItinerary || draftNeedsRefresh} />
+                    </>
+                  )}
+                  <button type="submit" disabled={!user || authLoading || searchingArrival || isEditingItinerary || draftNeedsRefresh}>
+                    {isEditingItinerary ? 'Updating your itinerary…' : 'Update my itinerary'}
                   </button>
                 </form>
+                {editNotes.length > 0 && <ul className="kerala-trip-edit-notes" role="status">{editNotes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul>}
                 {draftNeedsRefresh && <p className="kerala-trip-error" role="alert">Rebuild this itinerary to include your latest favorite places before editing.</p>}
                 {editError && <p className="kerala-trip-error" role="alert">{editError}</p>}
               </section>

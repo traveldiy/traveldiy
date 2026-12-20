@@ -307,14 +307,14 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
                     {day.travelNote && <p className="working-day-travel-note">{day.travelNote}</p>}
                     {day.overnightArea && <p className="working-day-overnight-note">Overnight around <strong>{day.overnightArea}</strong></p>}
                     <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
-                      {day.stops.length > 0 && (
-                        <StayStep stay={startStay} title="START FROM YOUR STAY" transport={itinerary.transport} step={1} />
+                      {(day.stops.length > 0 || day.arrivalPoint) && (
+                        <StayStep stay={day.arrivalPoint || startStay} title={day.arrivalPoint ? 'ARRIVAL / STARTING POINT' : 'START FROM YOUR STAY'} transport={itinerary.transport} step={1} />
                       )}
                       {day.stops.map((stop, stopIndex) => {
                         const place = placeById.get(stop.placeId)
                         if (!place) return null
                         const isComplete = completed.has(place.id)
-                        const directions = mapsDirectionsUrl(place, itinerary.transport)
+                        const directions = mapsDirectionsUrl(place, itinerary.transport, stopIndex === 0 ? day.arrivalPoint : null)
                         return (
                           <li className={`working-timeline-item${isComplete ? ' is-complete' : ''}`} key={place.id}>
                             <span className="working-step-number" aria-hidden="true">{String(stopIndex + 2).padStart(2, '0')}</span>

@@ -1,5 +1,6 @@
 import { keralaTripDestination } from '../src/destinations.js'
 import { keralaInterests, keralaPlanningAreas } from '../src/keralaPlaces.js'
+import { normalizeArrivalPoint } from '../src/arrivalPoint.js'
 import { ApiError } from './stays.js'
 
 export function parseKeralaPlanRequest(body) {
@@ -92,7 +93,8 @@ export function parseKeralaItineraryEditRequest(body) {
     throw new ApiError(400, 'Request body must be a JSON object.')
   }
   const request = typeof body.request === 'string' ? body.request.trim() : ''
-  if (!request || request.length > 1000) throw new ApiError(400, 'Describe the itinerary change in 1,000 characters or fewer.')
+  const action = body.action && typeof body.action === 'object' && !Array.isArray(body.action) ? body.action : null
+  if (!action && (!request || request.length > 1000)) throw new ApiError(400, 'Describe the itinerary change in 1,000 characters or fewer.')
 
   const raw = body.itinerary
   const days = Number(raw?.days)
@@ -156,12 +158,15 @@ export function parseKeralaItineraryEditRequest(body) {
     if (day.stops.length && !areaNames.has(day.overnightArea)) {
       throw new ApiError(400, 'The current itinerary contains an invalid overnight area. Rebuild it and try again.')
     }
+    const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
+    if (day.arrivalPoint != null && !arrivalPoint) throw new ApiError(400, 'The arrival location is invalid. Choose it again.')
 
     return {
       label: typeof day.label === 'string' ? day.label.slice(0, 120) : '',
       theme: day.theme.slice(0, 120),
       travelNote: day.travelNote,
       overnightArea: day.overnightArea,
+      ...(arrivalPoint ? { arrivalPoint } : {}),
       stops: day.stops.map((stop) => {
         const place = placesById.get(stop?.placeId)
         if (!place || seenPlaceIds.has(place.id) ||
@@ -184,6 +189,7 @@ export function parseKeralaItineraryEditRequest(body) {
 
   return {
     request,
+    action,
     itinerary: {
       startDate: raw.startDate,
       startTime: raw.startTime,

@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://traveldiy.vercel.app',
+        target: process.env.API_PROXY_TARGET || 'https://traveldiy.vercel.app',
         changeOrigin: true,
       },
     },

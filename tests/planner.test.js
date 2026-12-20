@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { destinations, keralaTripDestination } from '../src/destinations.js'
+import { keralaPlanningAreas } from '../src/keralaPlaces.js'
+import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from '../server/keralaPlan.js'
+import { validateItinerary, validateKeralaItinerary } from '../server/itinerary.js'
+import { applyKeralaEdit, parseDurationMinutes, planDestinationItinerary, planKeralaItinerary, scheduleDay } from '../server/planner.js'
+
+const areaIds = keralaPlanningAreas.map((area) => area.id)
+const baseBody = {
+  travelers: 2,
+  startDate: '2032-02-29',
+  interests: ['scenic', 'beaches', 'culture'],
+  pace: 'balanced',
+  transport: 'DRIVE',
+  dietPreference: 'ANY',
+  startTime: '09:00',
+  mustVisitPlaceIds: [],
+}
+
+function plan(overrides) {
+  const input = parseKeralaPlanRequest({ ...baseBody, ...overrides })
+  const raw = planKeralaItinerary(input)
+  return { input, raw, result: validateKeralaItinerary(raw, input) }
+}
+
+test('parses visit durations into minutes', () => {
+  assert.equal(parseDurationMinutes('30 min'), 30)
+  assert.equal(parseDurationMinutes('30–60 min'), 45)
+  assert.equal(parseDurationMinutes('1 hour'), 60)
+  assert.equal(parseDurationMinutes('1–2 hours'), 90)
+})
+
+test('Kerala planner returns a valid plan or a clear not-viable error across many trip shapes', () => {
+  let valid = 0
+  for (const days of [1, 2, 3, 4, 5, 7, 10, 14]) {
+    for (const startArea of areaIds) {
+      for (const endArea of areaIds) {
+        for (const required of [[], [startArea], [startArea, endArea], areaIds.slice(0, 3)]) {
+          const body = { days, startArea, endArea, requiredRegionIds: [...new Set(required)] }
+          let parsed
+          try {
+            parsed = parseKeralaPlanRequest({ ...baseBody, ...body })
+          } catch (error) {
+            assert.ok(error.status === 400 || error.status === 422)
+            continue
+          }
+          try {
+            const result = validateKeralaItinerary(planKeralaItinerary(parsed), parsed)
+            assert.ok(result, `invalid plan for ${JSON.stringify(body)}`)
+            assert.equal(result.days.length, days)
+            valid += 1
+          } catch (error) {
+            assert.equal(error.status, 422, `${JSON.stringify(body)}: ${error.stack}`)
+            assert.match(error.message, /not viable/)
+          }
+        }
+      }
+    }
+  }
+  assert.ok(valid > 100)
+})
+
+test('Kerala planner honors must-visit places, areas, and the arrival and departure areas', () => {
+  const { result } = plan({
+    days: 5,
+    startArea: 'kochi',
+    endArea: 'trivandrum',
+    requiredRegionIds: ['kochi', 'munnar', 'varkala', 'trivandrum'],
+    mustVisitPlaceIds: ['varkala-cliff'],
+  })
+  const regions = result.days.map((day) => day.overnightArea)
+  assert.ok(result)
+  assert.equal(result.days.length, 5)
+  assert.ok(result.days.flatMap((day) => day.stops).some((stop) => stop.placeId === 'varkala-cliff'))
+  assert.equal(regions[0], 'Kochi')
+  assert.equal(regions.at(-1), 'Trivandrum')
+  assert.ok(regions.indexOf('Munnar') > -1)
+})
+
+test('Kerala planner is deterministic and never double-books a day', () => {
+  const first = plan({ days: 4, startArea: 'kochi', endArea: 'varkala', requiredRegionIds: ['kochi', 'varkala'] })
+  const second = plan({ days: 4, startArea: 'kochi', endArea: 'varkala', requiredRegionIds: ['kochi', 'varkala'] })
+  assert.deepEqual(first.raw, second.raw)
+  for (const day of first.result.days) {
+    const times = day.stops.map((stop) => stop.startTime)
+    assert.deepEqual(times, [...times].sort())
+    assert.ok(day.stops.length <= 4)
+  }
+})
+
+test('Kerala planner rejects trips with more required areas than days', () => {
+  assert.throws(() => plan({ days: 2, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: ['kochi', 'munnar', 'wayanad'] }), (error) => error.status === 422)
+})
+
+test('scheduler puts a fixed-time event at its published time and flags conflicts', () => {
+  const kathakali = keralaTripDestination.places.find((place) => place.id === 'kathakali-performance') ||
+    destinations.flatMap((destination) => destination.places).find((place) => /Kathakali/.test(place.name))
+  const other = destinations.find((destination) => destination.id === 'kochi').places.find((place) => place !== kathakali)
+  const early = scheduleDay([other, kathakali], { startMin: 9 * 60, transport: 'DRIVE' })
+  assert.equal(early.items[1].startMin, 17 * 60)
+  assert.equal(early.overflow, false)
+  assert.equal(scheduleDay([other, kathakali], { startMin: 17 * 60 + 30, transport: 'DRIVE' }).overflow, true)
+})
+
+test('destination planner uses every selected place once and valid overnight areas', () => {
+  for (const destination of destinations.filter((item) => ['kochi', 'bali'].includes(item.id))) {
+    for (const days of [1, 2, 3, 5]) {
+      const placeIds = destination.places.map((place) => place.id)
+      const input = { destination, stay: null, placeIds, days, transport: 'DRIVE', dietPreference: 'ANY', startTime: '09:00' }
+      const result = validateItinerary(planDestinationItinerary(input), input)
+      assert.ok(result, `${destination.id} ${days} days`)
+      assert.equal(result.days.length, days)
+    }
+  }
+})
+
+function editInput(action) {
+  const { input, result } = plan({ days: 5, startArea: 'kochi', endArea: 'munnar', requiredRegionIds: ['kochi', 'munnar'], mustVisitPlaceIds: [] })
+  const itinerary = {
+    version: 1,
+    destinationId: 'kerala',
+    startDate: baseBody.startDate,
+    startTime: '09:00',
+    days: 5,
+    travelers: 2,
+    transport: 'DRIVE',
+    dietPreference: 'ANY',
+    tripPreferences: { interests: baseBody.interests, requiredRegionIds: input.requiredRegionIds, mustVisitPlaceIds: [], pace: 'balanced', startArea: 'kochi', endArea: 'munnar' },
+    schedule: result.days.map((day, index) => ({ label: `Day ${index + 1}`, ...day })),
+  }
+  return parseKeralaItineraryEditRequest({ itinerary, action })
+}
+
+test('structured edits keep the itinerary valid', () => {
+  const base = editInput({ type: 'remove_place', placeId: 'x' })
+  const firstStop = base.itinerary.schedule[1].stops[0].placeId
+  const actions = [
+    { type: 'remove_place', placeId: firstStop },
+    { type: 'move_place', placeId: firstStop, day: 3 },
+    { type: 'swap_days', day: 2, withDay: 3 },
+    { type: 'clear_day', day: 2, leaving: false },
+    { type: 'airport', day: 5, direction: 'departure', time: '20:30' },
+    { type: 'airport', day: 5, direction: 'departure' },
+    { type: 'airport', day: 1, direction: 'arrival', time: '10:15' },
+  ]
+  for (const action of actions) {
+    const parsed = editInput(action)
+    let edited
+    try {
+      edited = applyKeralaEdit(parsed.itinerary, action)
+    } catch (error) {
+      assert.equal(error.status, 422, `${action.type}: ${error.stack}`)
+      continue
+    }
+    const result = validateKeralaItinerary(edited.itinerary, {
+      places: keralaTripDestination.places,
+      days: 5,
+      requiredRegionIds: parsed.itinerary.tripPreferences.requiredRegionIds,
+      mustVisitPlaceIds: [],
+      minStopsPerDay: 0,
+      startAreaId: 'kochi',
+      endAreaId: 'munnar',
+      allowEmptyDays: true,
+    })
+    assert.ok(result, `${action.type} produced an invalid itinerary`)
+  }
+})
+
+test('edits explain why they are rejected', () => {
+  const parsed = editInput({ type: 'remove_place', placeId: 'x' })
+  assert.throws(() => applyKeralaEdit(parsed.itinerary, { type: 'move_place', placeId: 'not-in-trip', day: 1 }), (error) => error.status === 422 && /not in your itinerary/.test(error.message))
+  assert.throws(() => applyKeralaEdit(parsed.itinerary, { type: 'clear_day', day: 9 }), (error) => error.status === 422 && /Day 9/.test(error.message))
+  assert.throws(() => applyKeralaEdit(parsed.itinerary, { type: 'explode' }), (error) => error.status === 400)
+})
+
+test('arrival edit accepts the browser payload without stop tips and preserves every place', () => {
+  const action = { type: 'airport', direction: 'arrival', day: 1, time: '11:00' }
+  const { itinerary } = editInput(action)
+  itinerary.schedule.forEach((day) => day.stops.forEach((stop) => { stop.tip = '' }))
+  const original = itinerary.schedule.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort()
+  const result = applyKeralaEdit(itinerary, action)
+  const validated = validateKeralaItinerary(result.itinerary, {
+    places: keralaTripDestination.places,
+    days: itinerary.days,
+    requiredRegionIds: itinerary.tripPreferences.requiredRegionIds,
+    mustVisitPlaceIds: [],
+    minStopsPerDay: 0,
+    startAreaId: 'kochi',
+    endAreaId: 'munnar',
+    allowEmptyDays: true,
+  })
+  assert.ok(validated)
+  assert.deepEqual(validated.days.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort(), original)
+  assert.ok(validated.days[0].stops.every((stop) => stop.startTime >= '13:00'))
+  assert.match(validated.days[0].travelNote, /11:00/)
+})
+
+test('flight edits relocate stops without silently dropping places and report the time crunch', () => {
+  const action = { type: 'airport', direction: 'departure', day: 2, time: '12:00' }
+  const { itinerary } = editInput(action)
+  const mustVisit = itinerary.schedule[1].stops[0].placeId
+  itinerary.tripPreferences.mustVisitPlaceIds = [mustVisit]
+  const original = itinerary.schedule.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort()
+  const { itinerary: result, notes } = applyKeralaEdit(itinerary, action)
+  assert.deepEqual(result.days.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort(), original)
+  assert.ok(result.days.some((day, index) => index !== 1 && day.stops.some((stop) => stop.placeId === mustVisit)))
+  assert.equal(result.days[1].stops.length, 0)
+  assert.ok(notes.some((note) => /tight/.test(note)))
+  assert.ok(notes.some((note) => /Moved/.test(note)))
+})
+
+test('an impossible late flight edit explains how to resolve it without dropping stops', () => {
+  const action = { type: 'airport', direction: 'arrival', day: 5, time: '23:30' }
+  const { itinerary } = editInput(action)
+  const original = structuredClone(itinerary)
+  assert.throws(() => applyKeralaEdit(itinerary, action), (error) =>
+    error.status === 422 && /enough time/.test(error.message) && /Try/.test(error.message))
+  assert.deepEqual(itinerary, original)
+})
+
+test('removing the only stop makes an explained free day and preserves tips on other days', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  const stop = itinerary.schedule[1].stops[0]
+  itinerary.schedule[1].stops = [stop]
+  const { itinerary: result } = applyKeralaEdit(itinerary, { type: 'remove_place', placeId: stop.placeId })
+  assert.equal(result.days[1].stops.length, 0)
+  assert.match(result.days[1].travelNote, /Free day/)
+  assert.ok(result.days.flatMap((day) => day.stops).every((item) => item.tip))
+})
+
+test('ordinary structured edits produce valid itineraries, not just 422 responses', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  const placeId = itinerary.schedule[1].stops[0].placeId
+  for (const action of [
+    { type: 'remove_place', placeId },
+    { type: 'move_place', placeId, day: 3 },
+    { type: 'swap_days', day: 2, withDay: 3 },
+    { type: 'clear_day', day: 2 },
+  ]) {
+    const result = applyKeralaEdit(itinerary, action).itinerary
+    assert.ok(validateKeralaItinerary(result, {
+      places: keralaTripDestination.places,
+      days: itinerary.days,
+      requiredRegionIds: itinerary.tripPreferences.requiredRegionIds,
+      mustVisitPlaceIds: [],
+      minStopsPerDay: 0,
+      startAreaId: 'kochi',
+      endAreaId: 'munnar',
+      allowEmptyDays: true,
+    }), action.type)
+  }
+})
+
+test('a selected arrival point starts the day, affects scheduling and survives edit validation', () => {
+  const action = {
+    type: 'arrival', day: 1, time: '10:00',
+    location: { name: 'Aluva Railway Station', lat: 10.107, lng: 76.351, kind: 'station' },
+  }
+  const { itinerary } = editInput(action)
+  const edited = applyKeralaEdit(itinerary, action).itinerary
+  assert.deepEqual(edited.days[0].arrivalPoint, { ...action.location, time: '10:00' })
+  assert.ok(edited.days[0].stops.every((stop) => stop.startTime > '10:30'))
+  assert.match(edited.days[0].travelNote, /Aluva Railway Station/)
+  const validated = validateKeralaItinerary(edited, {
+    places: keralaTripDestination.places,
+    days: itinerary.days,
+    requiredRegionIds: itinerary.tripPreferences.requiredRegionIds,
+    mustVisitPlaceIds: [],
+    minStopsPerDay: 0,
+    startAreaId: 'kochi',
+    endAreaId: 'munnar',
+    allowEmptyDays: true,
+  })
+  assert.deepEqual(validated.days[0].arrivalPoint, { ...action.location, time: '10:00' })
+  const parsedAgain = parseKeralaItineraryEditRequest({
+    action: { type: 'remove_place', placeId: validated.days[2].stops[0].placeId },
+    itinerary: { ...itinerary, version: 1, destinationId: 'kerala', schedule: validated.days },
+  })
+  assert.deepEqual(parsedAgain.itinerary.schedule[0].arrivalPoint, validated.days[0].arrivalPoint)
+})
+
+test('arrival points must have valid coordinates, type and time', () => {
+  const { itinerary } = editInput({ type: 'arrival' })
+  for (const location of [
+    { name: 'Invalid', lat: 90, lng: 76, kind: 'airport' },
+    { name: 'Invalid', lat: 10, lng: 76, kind: 'unknown' },
+    { name: '', lat: 10, lng: 76, kind: 'station' },
+  ]) {
+    assert.throws(() => applyKeralaEdit(itinerary, { type: 'arrival', day: 1, time: '', location }), (error) => error.status === 400)
+  }
+})

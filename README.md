@@ -70,3 +70,13 @@ Gemini free-tier inputs and outputs may be used to improve Google's products; Go
 The planner requests daily forecasts from Foreca through the server; the API key is never sent to the browser. Create a Foreca Freemium key and add `FORECA_API_KEY=...` to `.env.local` for local development, or configure `FORECA_API_KEY` as a server-side environment variable in production. Restart the API server after changing the local key. Forecasts are available for today through 14 days ahead; dates outside that window and historical weather are not provided.
 
 Foreca Freemium includes up to 2,000 requests per day and is for non-commercial use only. Check Foreca's current [plan terms](https://business.foreca.com/weather-api/pricing) before deploying for commercial use.
+
+## Planner engine
+
+Itineraries are built by a deterministic, algorithmic planner (`server/planner.js`): place selection by interests, region routing, nearest-neighbour + 2-opt ordering, time scheduling and structured edits (remove/move places, swap days, free a day, airport arrival/departure). It needs no AI keys and costs nothing per request. The API still requires login and a per-user rate limit.
+
+The earlier OpenAI/Gemini path remains in the code but is dormant; set `PLANNER_ENGINE=ai` to re-enable it.
+
+Kerala edits keep must-visits and do not silently discard displaced stops. The planner tries to move stops to another day in the same region; if it cannot, it explains what to change. Flight edits estimate arrival formalities, road travel and departure check-in time, and report when stops must be moved. These are estimates, not live routing or airline requirements; travelers should confirm both.
+
+To start a Kerala itinerary day at an airport, station, terminal, town or landmark, search for the location and select a result. Search terms are sent to the existing OpenStreetMap Nominatim and Photon services. The chosen point is saved with the itinerary, shown on the day map and used as the origin of its first leg. Arrival and road timings are estimates.

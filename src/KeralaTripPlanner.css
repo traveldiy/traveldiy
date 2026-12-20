@@ -631,10 +631,11 @@
   font-weight: 700;
 }
 
-.kerala-trip-ai-edit textarea {
+.kerala-trip-ai-edit select,
+.kerala-trip-ai-edit input[type='time'],
+.kerala-trip-ai-edit input[type='search'] {
   width: 100%;
-  min-height: 112px;
-  resize: vertical;
+  min-height: 44px;
   padding: 12px 14px;
   border: 1px solid #d9d4c8;
   border-radius: 10px;
@@ -645,7 +646,9 @@
   line-height: 1.5;
 }
 
-.kerala-trip-ai-edit textarea:focus {
+.kerala-trip-ai-edit select:focus,
+.kerala-trip-ai-edit input[type='time']:focus,
+.kerala-trip-ai-edit input[type='search']:focus {
   border-color: #54875f;
   outline: 2px solid #54875f33;
 }
@@ -789,4 +792,10 @@
     width: 100%;
     justify-content: space-between;
   }
+}
+
+.kerala-trip-edit-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
 }

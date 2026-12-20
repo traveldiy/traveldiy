@@ -109,6 +109,22 @@ test('creates a Google Maps directions link in the trip travel mode', () => {
   assert.equal(url.searchParams.get('travelmode'), 'transit')
 })
 
+test('preserves a selected arrival point through draft and saved itinerary and uses it as directions origin', () => {
+  const arrivalPoint = { name: 'Aluva Railway Station', lat: 10.107, lng: 76.351, kind: 'station', time: '10:00' }
+  const schedule = scheduleFromDraft([{
+    label: 'Day one',
+    arrivalPoint,
+    places: [destination.places.find((place) => place.id === 'chinese-fishing-nets')],
+  }])
+  const saved = normalizeWorkingItinerary(trip({ destinationId: 'kerala', schedule }), keralaTripDestination)
+  assert.deepEqual(saved.schedule[0].arrivalPoint, arrivalPoint)
+  const restored = restoreSavedItinerary({ destinationId: 'kerala', workingItinerary: saved }, 'trip-id', keralaTripDestination)
+  assert.deepEqual(restored.schedule[0].arrivalPoint, arrivalPoint)
+  const url = new URL(mapsDirectionsUrl(destination.places[0], 'DRIVE', restored.schedule[0].arrivalPoint))
+  assert.equal(url.searchParams.get('origin'), '10.107,76.351')
+  assert.equal(normalizeWorkingItinerary(trip({ destinationId: 'kerala', schedule: [{ ...schedule[0], arrivalPoint: { ...arrivalPoint, lat: 90 } }] }), keralaTripDestination), null)
+})
+
 test('creates Google Maps restaurant searches from the saved food preference', () => {
   const searches = [
     ['ANY', 'restaurants near me'],

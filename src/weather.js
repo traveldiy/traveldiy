@@ -50,6 +50,22 @@ function summarizeForecast(days) {
   return { condition, label: labels[condition], high: average('high'), low: average('low') }
 }
 
+function addDays(date, count) {
+  const result = new Date(`${date}T00:00:00Z`)
+  result.setUTCDate(result.getUTCDate() + count)
+  return result.toISOString().slice(0, 10)
+}
+
+// Forecast APIs omit days before today, so days already past reuse the earliest forecast to keep the backdrop.
+function fillPastDays(daily, startDate) {
+  const first = daily[0]
+  const missing = []
+  for (let date = startDate; date < first.date && missing.length < 14; date = addDays(date, 1)) {
+    missing.push({ ...first, date })
+  }
+  return [...missing, ...daily]
+}
+
 export async function fetchWeather({ destinationId, regionId, startDate, days }, signal) {
   const params = new URLSearchParams({ destinationId, startDate, days: String(days) })
   if (regionId) params.set('regionId', regionId)
@@ -76,7 +92,7 @@ export async function fetchWeather({ destinationId, regionId, startDate, days },
     .filter((day) => Number.isFinite(day.high) && Number.isFinite(day.low))
   if (!daily.length) return { ...defaultWeather, source: 'unavailable', daily }
 
-  return { ...summarizeForecast(daily), source: 'forecast', daily }
+  return { ...summarizeForecast(daily), source: 'forecast', daily: fillPastDays(daily, startDate) }
 }
 
 export async function fetchItineraryWeather({ destinationId, regionIds = [], startDate, days }, signal) {
