@@ -88,7 +88,7 @@ function formatDistance(meters) {
   return meters < 950 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(meters < 10000 ? 1 : 0)} km`
 }
 
-function DayMap({ places, start, end, driving }) {
+export function DayMap({ places, start, end, driving }) {
   const container = useRef(null)
 
   useEffect(() => {
@@ -115,8 +115,11 @@ function DayMap({ places, start, end, driving }) {
     const stayPoints = [start, end].filter(Boolean)
     const uniqueStays = stayPoints.filter((point, index) => stayPoints.findIndex((other) => other.lat === point.lat && other.lng === point.lng) === index)
     uniqueStays.forEach((stay) => {
+      const isStart = start && start.lat === stay.lat && start.lng === stay.lng
+      const isEnd = end && end.lat === stay.lat && end.lng === stay.lng
+      const pointLabel = stay.kind ? (isStart && isEnd ? 'start/end' : isEnd ? 'end' : 'start') : 'stay'
       L.marker([stay.lat, stay.lng], {
-        icon: L.divIcon({ className: 'stop-marker stop-marker--stay', html: `<b>${stay.kind ? 'A' : '⌂'}</b>${label(`${stay.name} (${stay.kind ? 'start' : 'stay'})`)}`, iconSize: [26, 26], iconAnchor: [13, 13] }),
+        icon: L.divIcon({ className: 'stop-marker stop-marker--stay', html: `<b>${stay.kind ? (isEnd && !isStart ? 'B' : 'A') : '⌂'}</b>${label(`${stay.name} (${pointLabel})`)}`, iconSize: [26, 26], iconAnchor: [13, 13] }),
         title: stay.name,
         zIndexOffset: 500,
       }).addTo(map)
@@ -152,7 +155,8 @@ function DayMap({ places, start, end, driving }) {
     return () => { controller.abort(); map.remove() }
   }, [places, start, end, driving])
 
-  return <div className="day-map" ref={container} role="img" aria-label="Map of the day’s route in order" />
+  const label = `Map of the day’s route${start ? `, starting at ${start.name}` : ''}${end ? `, ending at ${end.name}` : ''}`
+  return <div className="day-map" ref={container} role="img" aria-label={label} />
 }
 
 export default function Itinerary({
@@ -166,6 +170,8 @@ export default function Itinerary({
   weatherByDate,
   tripStartDate,
   weatherCoverageLimited = false,
+  perNightStays = false,
+  renderNightStay,
   onEditPlaces,
   onOpenPlace,
 }) {
@@ -193,8 +199,12 @@ export default function Itinerary({
       )}
 
       {draft.map((day, index) => {
-        const dayStart = day.arrivalPoint || (nightStays.length ? nightStays[Math.min(Math.max(index - 1, 0), nightStays.length - 1)] : null)
-        const dayEnd = nightStays.length ? nightStays[Math.min(index, nightStays.length - 1)] : null
+        const dayStart = day.arrivalPoint || (perNightStays
+          ? (index > 0 ? nightStays[index - 1] : null)
+          : (nightStays.length ? nightStays[Math.min(Math.max(index - 1, 0), nightStays.length - 1)] : null))
+        const dayEnd = day.endPoint || (perNightStays
+          ? (index < draft.length - 1 ? nightStays[index] : null)
+          : (nightStays.length ? nightStays[Math.min(index, nightStays.length - 1)] : null))
         const regionId = day.places.map((place) => place.regionId).find(Boolean) || destination.id
         const dayWeather = tripStartDate && weatherByDate?.get(`${regionId}:${dateAtOffset(tripStartDate, index)}`)
         return (
@@ -217,11 +227,11 @@ export default function Itinerary({
             )}
           </header>
             {day.travelNote && <p className="day-travel-note">{day.travelNote}</p>}
-            {day.overnightArea && <p className="day-overnight-note">Overnight around <strong>{day.overnightArea}</strong></p>}
-          {(day.places.length || day.arrivalPoint) ? (
+            {day.overnightArea && !day.endPoint && (!perNightStays || index < draft.length - 1) && <p className="day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
+          {(day.places.length || dayStart || dayEnd) ? (
             <>
               <DayMap places={day.places} start={dayStart} end={dayEnd} driving={driving} />
-              {dayStart && <p className="day-stay-note">Starts at <strong>{dayStart.name}</strong>{day.arrivalPoint?.time && ` · arrival ${day.arrivalPoint.time}`}{dayEnd && ` · ends at ${dayEnd.name}`}</p>}
+              {(dayStart || dayEnd) && <p className="day-stay-note">{dayStart && <>Starts at <strong>{dayStart.name}</strong>{day.arrivalPoint?.time && ` · arrival ${day.arrivalPoint.time}`}</>}{dayEnd && <>{dayStart && ' · '}Ends at <strong>{dayEnd.name}</strong>{day.endPoint?.time && ` by ${day.endPoint.time}`}</>}</p>}
               <ol className="itinerary-stops">
                 {day.places.map((place, placeIndex) => (
                   <li key={place.id}>
@@ -245,6 +255,7 @@ export default function Itinerary({
               {day.travelNote ? 'Travel-only day. Follow the transfer notes above and confirm your travel times.' : 'No stops on this day.'}
             </p>
           )}
+          {renderNightStay && index < draft.length - 1 && renderNightStay(day, index)}
         </section>
         )
       })}

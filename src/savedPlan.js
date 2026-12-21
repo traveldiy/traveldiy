@@ -39,27 +39,47 @@ const finite = (value) => typeof value === 'number' && Number.isFinite(value)
 // Keeps only well-formed stays from stored data.
 export function sanitizeStayState(state) {
   if (!state || !Array.isArray(state.stays)) return null
-  const stays = state.stays.slice(0, 6).filter((stay) => stay && typeof stay.key === 'string' && typeof stay.name === 'string' &&
-    finite(stay.lat) && finite(stay.lng) && Math.abs(stay.lat) <= 90 && Math.abs(stay.lng) <= 180)
-    .map((stay) => ({
+  const valid = (stay) => stay && typeof stay.key === 'string' && typeof stay.name === 'string' &&
+    finite(stay.lat) && finite(stay.lng) && Math.abs(stay.lat) <= 90 && Math.abs(stay.lng) <= 180
+  const indexed = state.stays.slice(0, state.perNight ? 14 : 6).map((stay, index) => ({ stay, index })).filter(({ stay }) => valid(stay))
+  const stays = indexed.map(({ stay }) => ({
       key: stay.key.slice(0, 80), name: stay.name.slice(0, 120), lat: stay.lat, lng: stay.lng,
       tier: typeof stay.tier === 'string' ? stay.tier : 'custom',
       ...(typeof stay.area === 'string' && { area: stay.area }),
       ...(typeof stay.hotelId === 'string' && { hotelId: stay.hotelId }),
       ...(!stay.hotelId && { custom: { name: stay.name.slice(0, 120), lat: stay.lat, lng: stay.lng } }),
     }))
-  const assignments = Array.isArray(state.assignments) ? state.assignments.filter(Number.isInteger).slice(0, 14) : []
-  return { stays, assignments }
+  const assignments = Array.isArray(state.assignments)
+    ? state.perNight
+      ? state.assignments.slice(0, 14).map((index) => indexed.findIndex((entry) => entry.index === index))
+      : state.assignments.filter(Number.isInteger).slice(0, 14)
+    : []
+  return { stays, assignments, ...(state.perNight === true && { perNight: true }) }
 }
 
 // The stay for each night, falling back to the first stay.
 export function nightStaysFor(stayState, dayCount) {
+  if (stayState?.perNight) {
+    return Array.from({ length: Math.max(dayCount - 1, 0) }, (_, index) => {
+      const picked = stayState.assignments[index]
+      return Number.isInteger(picked) && picked >= 0 ? stayState.stays[picked] || null : null
+    })
+  }
   if (!stayState?.stays.length) return []
   const nights = Math.max(dayCount - 1, 1)
   return Array.from({ length: nights }, (_, index) => {
     const picked = stayState.assignments[index]
     return stayState.stays[picked < stayState.stays.length ? picked : 0]
   })
+}
+
+export function assignNightStay(state, dayCount, nightIndex, stay) {
+  const count = Math.max(dayCount - 1, 0)
+  if (!Number.isInteger(nightIndex) || nightIndex < 0 || nightIndex >= count) throw new RangeError('Invalid night index')
+  const current = nightStaysFor(state, dayCount)
+  const nights = Array.from({ length: count }, (_, index) => index === nightIndex ? stay : current[index] || null)
+  const stays = [...new Map(nights.filter(Boolean).map((item) => [item.key, item])).values()]
+  return { perNight: true, stays, assignments: nights.map((item) => item ? stays.findIndex((saved) => saved.key === item.key) : -1) }
 }
 
 export function sanitizeStayChoice(choice) {

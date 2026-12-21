@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import PlaceDetailsModal from './PlaceDetailsModal'
+import { DayMap } from './Itinerary'
 import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import { useAuth } from './AuthContext'
@@ -46,7 +47,7 @@ function weatherRegionForDay(day, destinationId, placeById) {
   return day.stops.map((stop) => placeById.get(stop.placeId)?.regionId).find(Boolean)
 }
 
-function StayStep({ stay, title, transport, step }) {
+function StayStep({ stay, title, transport, step, origin }) {
   return (
     <li className={`working-timeline-item working-timeline-item--stay${stay ? '' : ' is-empty'}`}>
       <span className="working-step-number" aria-hidden="true">{String(step).padStart(2, '0')}</span>
@@ -55,7 +56,7 @@ function StayStep({ stay, title, transport, step }) {
         {stay ? (
           <>
             <strong>{stay.name}</strong>
-            <a href={mapsDirectionsUrl(stay, transport)} target="_blank" rel="noreferrer">Get directions</a>
+            <a href={mapsDirectionsUrl(stay, transport, origin)} target="_blank" rel="noreferrer">Get directions</a>
           </>
         ) : (
           <>
@@ -80,6 +81,10 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
   const [weatherError, setWeatherError] = useState('')
   const itinerary = pageState.itinerary
   const placeById = useMemo(() => new Map(destination.places.map((place) => [place.id, place])), [destination.places])
+  const dayPlaces = useMemo(
+    () => itinerary?.schedule.map((day) => day.stops.map((stop) => placeById.get(stop.placeId))) || [],
+    [itinerary?.schedule, placeById],
+  )
   const nights = useMemo(() => nightStaysFor(itinerary?.stayState, itinerary?.days || 0), [itinerary])
   const weatherByDate = useMemo(
     () => new Map((weather.daily || []).map((day) => [`${day.regionId}:${day.date}`, day])),
@@ -281,8 +286,10 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
               </section>
 
               {itinerary.schedule.map((day, dayIndex) => {
-                const startStay = stayForDay(nights, dayIndex, true)
-                const endStay = stayForDay(nights, dayIndex, false)
+                const perNightStays = itinerary.stayState.perNight
+                const startStay = perNightStays ? (dayIndex > 0 ? nights[dayIndex - 1] : null) : stayForDay(nights, dayIndex, true)
+                const endStay = perNightStays ? (dayIndex < itinerary.schedule.length - 1 ? nights[dayIndex] : null) : stayForDay(nights, dayIndex, false)
+                const hasStartStep = (day.stops.length > 0 || day.arrivalPoint) && (!perNightStays || day.arrivalPoint || startStay)
                 const dayRegionId = weatherRegionForDay(day, destination.id, placeById)
                 const dayWeather = weatherByDate.get(`${dayRegionId}:${dateAtOffset(itinerary.startDate, dayIndex)}`)
                 return (
@@ -305,19 +312,27 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
                       )}
                     </header>
                     {day.travelNote && <p className="working-day-travel-note">{day.travelNote}</p>}
-                    {day.overnightArea && <p className="working-day-overnight-note">Overnight around <strong>{day.overnightArea}</strong></p>}
+                    {day.overnightArea && !day.endPoint && (!perNightStays || dayIndex < itinerary.schedule.length - 1) && <p className="working-day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
+                    {(day.arrivalPoint || day.endPoint || (perNightStays && (startStay || endStay))) && (
+                      <DayMap
+                        places={dayPlaces[dayIndex]}
+                        start={day.arrivalPoint || startStay}
+                        end={day.endPoint || endStay}
+                        driving={itinerary.transport === 'DRIVE'}
+                      />
+                    )}
                     <ol className="working-timeline" aria-label={`${day.label} itinerary`}>
-                      {(day.stops.length > 0 || day.arrivalPoint) && (
+                      {hasStartStep && (
                         <StayStep stay={day.arrivalPoint || startStay} title={day.arrivalPoint ? 'ARRIVAL / STARTING POINT' : 'START FROM YOUR STAY'} transport={itinerary.transport} step={1} />
                       )}
                       {day.stops.map((stop, stopIndex) => {
                         const place = placeById.get(stop.placeId)
                         if (!place) return null
                         const isComplete = completed.has(place.id)
-                        const directions = mapsDirectionsUrl(place, itinerary.transport, stopIndex === 0 ? day.arrivalPoint : null)
+                        const directions = mapsDirectionsUrl(place, itinerary.transport, stopIndex === 0 ? day.arrivalPoint || (perNightStays ? startStay : null) : null)
                         return (
                           <li className={`working-timeline-item${isComplete ? ' is-complete' : ''}`} key={place.id}>
-                            <span className="working-step-number" aria-hidden="true">{String(stopIndex + 2).padStart(2, '0')}</span>
+                            <span className="working-step-number" aria-hidden="true">{String(stopIndex + (hasStartStep ? 2 : 1)).padStart(2, '0')}</span>
                             <div className="working-timeline-content">
                               <div className="working-stop-meta">
                                 <span>{stop.startTime || (stopIndex === 0 ? itinerary.startTime : 'Next stop')} · {place.duration}</span>
@@ -351,12 +366,13 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
                           </p>
                         </li>
                       )}
-                      {day.stops.length > 0 && (
+                      {(day.stops.length > 0 || day.endPoint || endStay) && (!perNightStays || day.endPoint || endStay) && (
                         <StayStep
-                          stay={endStay}
-                          title="RETURN TO YOUR STAY"
+                          stay={day.endPoint || endStay}
+                          title={day.endPoint ? 'FINAL DESTINATION' : perNightStays ? 'OVERNIGHT STAY' : 'RETURN TO YOUR STAY'}
                           transport={itinerary.transport}
-                          step={day.stops.length + 2}
+                          step={day.stops.length + (hasStartStep ? 2 : 1)}
+                          origin={day.endPoint || perNightStays ? placeById.get(day.stops.at(-1)?.placeId) || day.arrivalPoint || startStay : null}
                         />
                       )}
                     </ol>

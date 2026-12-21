@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { restorePlan, serializePlan } from '../src/savedPlan.js'
+import { assignNightStay, nightStaysFor, restorePlan, sanitizeStayState, serializePlan } from '../src/savedPlan.js'
 
 const places = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]
 const draft = [{ label: 'x', theme: 'Day one', overnightArea: 'Fort Kochi', places: [places[1], places[0]], stopInfo: { a: { startTime: '10:00', tip: 'Go early' }, b: { startTime: '09:00' } } }]
@@ -37,4 +37,28 @@ test('stay data is sanitized and mapped to nights', async () => {
   assert.deepEqual(nightStaysFor({ stays: [], assignments: [] }, 3), [])
   assert.equal(sanitizeStayChoice({ mode: 'oops' }), null)
   assert.equal(sanitizeStayChoice({ mode: 'need', tier: 'bad' }).tier, '4-star')
+})
+
+test('nightly stays remain independently assigned through replacement, removal and storage', () => {
+  const first = { key: 'a', name: 'Stay A', lat: 10, lng: 76 }
+  const second = { key: 'b', name: 'Stay B', lat: 11, lng: 76 }
+  let state = { perNight: true, stays: [], assignments: [] }
+  state = assignNightStay(state, 4, 1, second)
+  assert.deepEqual(nightStaysFor(state, 4), [null, second, null])
+  state = assignNightStay(state, 4, 0, first)
+  state = assignNightStay(state, 4, 2, second)
+  state = assignNightStay(state, 4, 1, null)
+  const restored = sanitizeStayState(JSON.parse(JSON.stringify(state)))
+  assert.deepEqual(nightStaysFor(restored, 4).map((stay) => stay?.name || null), ['Stay A', null, 'Stay B'])
+  assert.deepEqual(nightStaysFor(restored, 1), [])
+  assert.throws(() => assignNightStay(state, 4, 3, first), RangeError)
+})
+
+test('invalid saved nightly stays do not shift assignments to another property', () => {
+  const restored = sanitizeStayState({
+    perNight: true,
+    stays: [{ key: 'bad', name: 'Invalid' }, { key: 'valid', name: 'Valid', lat: 10, lng: 76 }],
+    assignments: [0, 1, -1],
+  })
+  assert.deepEqual(nightStaysFor(restored, 4).map((stay) => stay?.name || null), [null, 'Valid', null])
 })

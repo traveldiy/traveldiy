@@ -5,6 +5,7 @@ import { keralaPlanningAreas } from '../src/keralaPlaces.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from '../server/keralaPlan.js'
 import { validateItinerary, validateKeralaItinerary } from '../server/itinerary.js'
 import { applyKeralaEdit, parseDurationMinutes, planDestinationItinerary, planKeralaItinerary, scheduleDay } from '../server/planner.js'
+import { interpretKeralaEdit } from '../server/editLanguage.js'
 
 const areaIds = keralaPlanningAreas.map((area) => area.id)
 const baseBody = {
@@ -288,5 +289,104 @@ test('arrival points must have valid coordinates, type and time', () => {
     { name: '', lat: 10, lng: 76, kind: 'station' },
   ]) {
     assert.throws(() => applyKeralaEdit(itinerary, { type: 'arrival', day: 1, time: '', location }), (error) => error.status === 400)
+  }
+})
+
+test('natural language changes resolve to supported deterministic edits', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  const cases = [
+    ['Move Fort Kochi Beach to day 3', { type: 'move_place', placeId: 'fort-kochi-beach', day: 3 }],
+    ['Remove Fort Kochi Beach from day 2', { type: 'remove_place', placeId: 'fort-kochi-beach' }],
+    ['Make the third day a free day', { type: 'clear_day', day: 3 }],
+    ['Swap day 2 and day 3', { type: 'swap_days', day: 2, withDay: 3 }],
+    ['Swap days 2 and 3', { type: 'swap_days', day: 2, withDay: 3 }],
+    ['I arrive at Aluva railway station at 11 AM on day 1', { type: 'arrival', day: 1, time: '11:00', query: 'Aluva railway station', kind: 'station' }],
+    ['My flight lands at 11am at Kochi airport on day 1', { type: 'arrival', day: 1, time: '11:00', query: 'Kochi airport', kind: 'airport' }],
+    ['Start from Edappally on the first day at 2:30 pm', { type: 'arrival', day: 1, time: '14:30', query: 'Edappally', kind: 'landmark' }],
+    ['Depart from Kochi airport at 8 PM on the last day', { type: 'airport', direction: 'departure', day: 5, time: '20:00', airport: 'cochin' }],
+    ['end the trip at Cochin International airport as well', { type: 'endpoint', day: 5, time: '', query: 'Cochin International airport', kind: 'airport' }],
+  ]
+  for (const [request, expected] of cases) assert.deepEqual(interpretKeralaEdit(request, itinerary), expected, request)
+  const action = interpretKeralaEdit(cases[0][0], itinerary)
+  const result = applyKeralaEdit(itinerary, action).itinerary
+  assert.ok(result.days[2].stops.some((stop) => stop.placeId === 'fort-kochi-beach'))
+})
+
+test('ending at a selected airport preserves visits and survives validation and subsequent edits', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  itinerary.schedule[4].stops = itinerary.schedule[4].stops.slice(0, 1)
+  const original = itinerary.schedule.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort()
+  const parsed = interpretKeralaEdit('end the trip at Cochin International airport as well', itinerary)
+  const location = { name: 'Cochin International Airport', lat: 10.152, lng: 76.4019, kind: parsed.kind }
+  const edited = applyKeralaEdit(itinerary, { ...parsed, location }).itinerary
+  assert.deepEqual(edited.days[4].endPoint, { ...location, time: '' })
+  assert.deepEqual(edited.days.flatMap((day) => day.stops.map((stop) => stop.placeId)).sort(), original)
+  assert.ok(edited.days[4].stops.length, 'an unspecified flight must not clear the final day')
+  const validated = validateKeralaItinerary(edited, {
+    places: keralaTripDestination.places,
+    days: itinerary.days,
+    requiredRegionIds: itinerary.tripPreferences.requiredRegionIds,
+    mustVisitPlaceIds: [],
+    minStopsPerDay: 0,
+    startAreaId: 'kochi',
+    endAreaId: 'munnar',
+    allowEmptyDays: true,
+  })
+  assert.deepEqual(validated.days[4].endPoint, edited.days[4].endPoint)
+  const parsedAgain = parseKeralaItineraryEditRequest({
+    request: 'make day 2 a free day',
+    itinerary: { ...itinerary, version: 1, destinationId: 'kerala', schedule: validated.days },
+  })
+  assert.deepEqual(parsedAgain.itinerary.schedule[4].endPoint, edited.days[4].endPoint)
+})
+
+test('an endpoint can share a day with an arrival, and impossible deadlines are rejected', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  itinerary.schedule[4].stops = itinerary.schedule[4].stops.slice(0, 1)
+  itinerary.schedule[4].arrivalPoint = { name: 'Munnar', lat: 10.0889, lng: 77.0595, kind: 'landmark', time: '10:00' }
+  itinerary.schedule[4].stops[0].startTime = '11:00'
+  const location = { name: 'Cochin International Airport', lat: 10.152, lng: 76.4019, kind: 'airport' }
+  const result = applyKeralaEdit(itinerary, { type: 'endpoint', day: 5, time: '', location }).itinerary
+  assert.deepEqual(result.days[4].arrivalPoint, itinerary.schedule[4].arrivalPoint)
+  assert.equal(result.days[4].endPoint.name, location.name)
+  assert.equal(result.days[4].stops[0].startTime, '11:00')
+  assert.throws(() => applyKeralaEdit(itinerary, { type: 'endpoint', day: 5, time: '09:00', location }), (error) =>
+    error.status === 422 && /not enough time|enough time/.test(error.message))
+})
+
+test('an untimed final destination preserves even a busy final day and warns about late travel', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  itinerary.schedule[4].stops.at(-1).startTime = '21:00'
+  const stops = structuredClone(itinerary.schedule[4].stops)
+  const location = { name: 'Cochin International Airport', lat: 10.152, lng: 76.4019, kind: 'airport' }
+  const result = applyKeralaEdit(itinerary, { type: 'endpoint', day: 5, time: '', location })
+  assert.deepEqual(result.itinerary.days[4].stops, stops)
+  assert.ok(result.notes.some((note) => /run late/.test(note)))
+  assert.ok(result.notes.some((note) => /No end time/.test(note)))
+})
+
+test('ambiguous and compound natural language requests do not become partial edits', () => {
+  const { itinerary } = editInput({ type: 'clear_day', day: 2 })
+  for (const request of [
+    'Do not remove Fort Kochi Beach',
+    'Don’t remove Fort Kochi Beach',
+    'Remove Fort Kochi Beach and move Princess Street to day 3',
+    'Move Fort Kochi Beach',
+    'Move Fort Kochi Beach from day 4 to day 3',
+    'Move Fort Kochi Beach to day 3 at 3 PM',
+    'Remove Fort Kochi Beach and some other place',
+    'Remove Fort Kochi Beach from day 4',
+    'Arrive at the airport on day 1',
+    'Depart from Kannur airport on day 5',
+    'Make my trip more relaxing',
+    'Arrive at Kochi airport at 25:00 on day 1',
+    'Arrive at Kochi airport at 11 on day 1',
+    'Arrive at Kochi airport at 7:00 in the evening on day 1',
+    'Arrive at Kochi airport on day twenty',
+    'Arrive at Kochi airport on Monday',
+    'End the trip at Kochi airport on day 2',
+    'End the trip at Kochi airport at 9 PM for my flight',
+  ]) {
+    assert.throws(() => interpretKeralaEdit(request, itinerary), (error) => error.status === 422, request)
   }
 })

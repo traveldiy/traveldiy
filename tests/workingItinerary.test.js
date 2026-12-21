@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { destinations, keralaTripDestination } from '../src/destinations.js'
 import { mapsDirectionsUrl, mapsRestaurantSearchUrl, normalizeWorkingItinerary, restoreSavedItinerary, scheduleFromDraft } from '../src/itineraryStorage.js'
+import { nightStaysFor } from '../src/savedPlan.js'
 
 const destination = destinations.find((item) => item.id === 'kochi')
 
@@ -68,6 +69,25 @@ test('restores a saved account itinerary using its Firestore ID', () => {
   }, 'firestore-trip-id', keralaTripDestination), null)
 })
 
+test('preserves selected and unselected nights in a saved Kerala itinerary', () => {
+  const saved = normalizeWorkingItinerary(trip({
+    destinationId: 'kerala',
+    days: 3,
+    schedule: [
+      { label: 'Day one', stops: [{ placeId: 'chinese-fishing-nets' }] },
+      { label: 'Day two', stops: [] },
+      { label: 'Day three', stops: [] },
+    ],
+    stayState: {
+      perNight: true,
+      stays: [{ key: 'hotel', name: 'Selected stay', lat: 10, lng: 76 }],
+      assignments: [-1, 0],
+    },
+  }), keralaTripDestination)
+  const restored = restoreSavedItinerary({ destinationId: 'kerala', workingItinerary: saved }, 'trip-id', keralaTripDestination)
+  assert.deepEqual(nightStaysFor(restored.stayState, 3).map((stay) => stay?.name || null), [null, 'Selected stay'])
+})
+
 test('rejects duplicate or unknown itinerary stops', () => {
   assert.equal(normalizeWorkingItinerary(trip({
     schedule: [{
@@ -123,6 +143,22 @@ test('preserves a selected arrival point through draft and saved itinerary and u
   const url = new URL(mapsDirectionsUrl(destination.places[0], 'DRIVE', restored.schedule[0].arrivalPoint))
   assert.equal(url.searchParams.get('origin'), '10.107,76.351')
   assert.equal(normalizeWorkingItinerary(trip({ destinationId: 'kerala', schedule: [{ ...schedule[0], arrivalPoint: { ...arrivalPoint, lat: 90 } }] }), keralaTripDestination), null)
+})
+
+test('preserves a final destination through draft and saved itinerary', () => {
+  const endPoint = { name: 'Cochin International Airport', lat: 10.152, lng: 76.4019, kind: 'airport', time: '' }
+  const schedule = scheduleFromDraft([{
+    label: 'Day one',
+    endPoint,
+    places: [destination.places.find((place) => place.id === 'chinese-fishing-nets')],
+  }])
+  const saved = normalizeWorkingItinerary(trip({ destinationId: 'kerala', schedule }), keralaTripDestination)
+  const restored = restoreSavedItinerary({ destinationId: 'kerala', workingItinerary: saved }, 'trip-id', keralaTripDestination)
+  assert.deepEqual(restored.schedule[0].endPoint, endPoint)
+  const url = new URL(mapsDirectionsUrl(endPoint, 'DRIVE', destination.places[0]))
+  assert.equal(url.searchParams.get('destination'), `${endPoint.lat},${endPoint.lng}`)
+  assert.equal(url.searchParams.get('origin'), `${destination.places[0].lat},${destination.places[0].lng}`)
+  assert.equal(normalizeWorkingItinerary(trip({ destinationId: 'kerala', schedule: [{ ...schedule[0], endPoint: { ...endPoint, lat: 90 } }] }), keralaTripDestination), null)
 })
 
 test('creates Google Maps restaurant searches from the saved food preference', () => {

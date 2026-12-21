@@ -2,7 +2,7 @@ import { placePhotos } from './photos.js'
 import { createServer } from 'node:http'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations, keralaTripDestination } from '../src/destinations.js'
-import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendStays, searchStays } from './stays.js'
+import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendNightStays, recommendStays, searchStays } from './stays.js'
 import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, keralaPlanResponseSchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
@@ -10,6 +10,7 @@ import { getOpenAIError } from './openaiErrors.js'
 import { reserveAiProvider } from './aiRouting.js'
 import { callGemini } from './gemini.js'
 import { applyKeralaEdit, planDestinationItinerary, planKeralaItinerary } from './planner.js'
+import { describeKeralaEdit, interpretKeralaEdit } from './editLanguage.js'
 
 const PORT = Number(process.env.API_PORT || 8787)
 const MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna'
@@ -321,15 +322,35 @@ async function handleKeralaItineraryEdit(request, response) {
   if (!useAiPlanner()) {
     const uid = await authenticate(request)
     checkLookupLimit(uid)
-    const input = parseKeralaItineraryEditRequest(await readJson(request))
-    if (!input.action) throw new HttpError(400, 'Choose a change to apply to your itinerary.')
-    const { itinerary: edited, notes } = applyKeralaEdit(input.itinerary, input.action)
+    const body = await readJson(request)
+    const input = parseKeralaItineraryEditRequest(body)
+    let action = input.action || interpretKeralaEdit(input.request, input.itinerary)
+    if (['arrival', 'endpoint'].includes(action.type) && action.query) {
+      if (!body.location) {
+        let matches
+        try {
+          matches = await searchStays({ destinationId: 'kerala', query: action.query })
+        } catch (error) {
+          if (error instanceof HttpError && error.status === 404) throw new HttpError(422, `No map locations found for “${action.query}”. Try a more specific name.`)
+          throw error
+        }
+        send(response, 200, { needsLocation: { query: action.query, purpose: action.type, results: matches.results } }, request)
+        return
+      }
+      action = {
+        type: action.type,
+        day: action.day,
+        time: action.time,
+        location: { ...body.location, kind: action.kind },
+      }
+    }
+    const { itinerary: edited, notes } = applyKeralaEdit(input.itinerary, action)
     const itinerary = validateKeralaItinerary(edited, keralaEditValidationInput(input))
     if (!itinerary) {
-      console.error('Algorithmic itinerary edit failed validation', { type: input.action.type })
+      console.error('Algorithmic itinerary edit failed validation', { type: action.type })
       throw new HttpError(422, 'That change would break your itinerary. Try a different change.')
     }
-    send(response, 200, { itinerary, notes, model: PLANNER_MODEL }, request)
+    send(response, 200, { itinerary, notes: [describeKeralaEdit(action), ...notes], model: PLANNER_MODEL }, request)
     return
   }
   if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'The AI planner is not configured yet.')
@@ -355,6 +376,7 @@ async function handleKeralaItineraryEdit(request, response) {
 
 const lookupRoutes = {
   '/api/stays/recommend': recommendStays,
+  '/api/stays/nightly': recommendNightStays,
   '/api/stays/lookup': lookupStay,
   '/api/stays/search': searchStays,
   '/api/trip/estimate': estimateTripCosts,

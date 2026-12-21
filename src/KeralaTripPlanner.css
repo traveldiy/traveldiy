@@ -633,7 +633,8 @@
 
 .kerala-trip-ai-edit select,
 .kerala-trip-ai-edit input[type='time'],
-.kerala-trip-ai-edit input[type='search'] {
+.kerala-trip-ai-edit input[type='search'],
+.kerala-trip-ai-edit textarea {
   width: 100%;
   min-height: 44px;
   padding: 12px 14px;
@@ -648,9 +649,15 @@
 
 .kerala-trip-ai-edit select:focus,
 .kerala-trip-ai-edit input[type='time']:focus,
-.kerala-trip-ai-edit input[type='search']:focus {
+.kerala-trip-ai-edit input[type='search']:focus,
+.kerala-trip-ai-edit textarea:focus {
   border-color: #54875f;
   outline: 2px solid #54875f33;
+}
+
+.kerala-trip-ai-edit textarea {
+  min-height: 112px;
+  resize: vertical;
 }
 
 .kerala-trip-ai-edit form button {

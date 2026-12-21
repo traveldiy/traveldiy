@@ -160,6 +160,8 @@ export function parseKeralaItineraryEditRequest(body) {
     }
     const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
     if (day.arrivalPoint != null && !arrivalPoint) throw new ApiError(400, 'The arrival location is invalid. Choose it again.')
+    const endPoint = day.endPoint == null ? null : normalizeArrivalPoint(day.endPoint)
+    if (day.endPoint != null && !endPoint) throw new ApiError(400, 'The final destination is invalid. Choose it again.')
 
     return {
       label: typeof day.label === 'string' ? day.label.slice(0, 120) : '',
@@ -167,6 +169,7 @@ export function parseKeralaItineraryEditRequest(body) {
       travelNote: day.travelNote,
       overnightArea: day.overnightArea,
       ...(arrivalPoint ? { arrivalPoint } : {}),
+      ...(endPoint ? { endPoint } : {}),
       stops: day.stops.map((stop) => {
         const place = placesById.get(stop?.placeId)
         if (!place || seenPlaceIds.has(place.id) ||

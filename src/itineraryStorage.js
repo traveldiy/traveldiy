@@ -24,6 +24,7 @@ export function scheduleFromDraft(draft) {
     travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
     overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
     ...(day.arrivalPoint ? { arrivalPoint: day.arrivalPoint } : {}),
+    ...(day.endPoint ? { endPoint: day.endPoint } : {}),
     stops: day.places.map((place) => ({
       placeId: place.id,
       startTime: typeof day.stopInfo?.[place.id]?.startTime === 'string' ? day.stopInfo[place.id].startTime : '',
@@ -45,6 +46,8 @@ export function normalizeWorkingItinerary(value, destination) {
     if (!day || !Array.isArray(day.stops)) return null
     const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
     if (day.arrivalPoint != null && !arrivalPoint) return null
+    const endPoint = day.endPoint == null ? null : normalizeArrivalPoint(day.endPoint)
+    if (day.endPoint != null && !endPoint) return null
     const stops = []
     for (const stop of day.stops) {
       if (!stop || typeof stop.placeId !== 'string' || !knownPlaces.has(stop.placeId) || seen.has(stop.placeId)) return null
@@ -61,6 +64,7 @@ export function normalizeWorkingItinerary(value, destination) {
       travelNote: typeof day.travelNote === 'string' ? day.travelNote.slice(0, 240) : '',
       overnightArea: typeof day.overnightArea === 'string' ? day.overnightArea.slice(0, 80) : '',
       ...(arrivalPoint ? { arrivalPoint } : {}),
+      ...(endPoint ? { endPoint } : {}),
       stops,
     })
   }

@@ -466,7 +466,7 @@ export function planDestinationItinerary({ destination, stay, placeIds, days, tr
   }
 }
 
-const EDIT_TYPES = new Set(['remove_place', 'add_place', 'move_place', 'swap_places', 'swap_days', 'clear_day', 'airport', 'arrival'])
+const EDIT_TYPES = new Set(['remove_place', 'add_place', 'move_place', 'swap_places', 'swap_days', 'clear_day', 'airport', 'arrival', 'endpoint'])
 
 function editError(message) {
   return new ApiError(422, message)
@@ -482,8 +482,8 @@ function cleanAction(action) {
   if (action.type === 'airport' && !['arrival', 'departure'].includes(action.direction)) {
     throw new ApiError(400, 'Choose whether this is an arrival or a departure.')
   }
-  const arrivalPoint = action.type === 'arrival' ? normalizeArrivalPoint({ ...action.location, time }) : null
-  if (action.type === 'arrival' && !arrivalPoint) throw new ApiError(400, 'Search for and select a valid arrival location in Kerala.')
+  const location = ['arrival', 'endpoint'].includes(action.type) ? normalizeArrivalPoint({ ...action.location, time }) : null
+  if (['arrival', 'endpoint'].includes(action.type) && !location) throw new ApiError(400, 'Search for and select a valid location in Kerala.')
   return {
     type: action.type,
     placeId: text(action.placeId, 80),
@@ -495,7 +495,7 @@ function cleanAction(action) {
     note: text(action.note, 200),
     leaving: action.leaving === true,
     airport: text(action.airport, 20),
-    arrivalPoint,
+    location,
   }
 }
 
@@ -509,7 +509,7 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
     stops: day.stops.map((stop) => ({ ...stop, tip: stop.tip?.trim() || placeTip(placeById.get(stop.placeId)) })),
   }))
   const protectedDays = new Set(schedule.flatMap((day, index) => (
-    day.arrivalPoint || /(?:arrive at|transfer to) .+airport/i.test(day.travelNote) ? [index] : []
+    day.arrivalPoint || day.endPoint || /(?:arrive at|transfer to) .+airport/i.test(day.travelNote) ? [index] : []
   )))
   const touched = new Set()
   const startOverrides = new Map()
@@ -552,20 +552,32 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
     stops.splice(bestAt, 0, stop)
     touched.add(dayAt)
   }
-  const isProtectedDay = (day) => day.arrivalPoint || /(?:arrive at|transfer to) .+airport|^free day/i.test(day.travelNote)
+  const isProtectedDay = (day) => day.arrivalPoint || day.endPoint || /(?:arrive at|transfer to) .+airport|^free day/i.test(day.travelNote)
+  const startForDay = (dayAt) => {
+    if (startOverrides.has(dayAt)) return startOverrides.get(dayAt)
+    const arrival = schedule[dayAt].arrivalPoint
+    const buffer = arrival?.kind === 'airport' ? 120 : arrival?.kind === 'landmark' ? 0 : 30
+    return arrival?.time ? Math.max(timeToMinutes(itinerary.startTime), timeToMinutes(arrival.time) + buffer) : timeToMinutes(itinerary.startTime)
+  }
   const fitsDay = (dayAt, stops) => {
-    if (!stops.length) return true
+    if (!stops.length && !schedule[dayAt].endPoint) return true
     const places = stops.map((stop) => placeById.get(stop.placeId))
     const previous = schedule[dayAt - 1]?.stops.at(-1)
     const previousPlace = previous && placeById.get(previous.placeId)
     const airport = airportOverrides.get(dayAt)
-    const startMin = startOverrides.get(dayAt) ?? timeToMinutes(itinerary.startTime)
-    const from = airport?.direction === 'arrival' ? airport.point
-      : previousPlace && previousPlace.regionId !== places[0].regionId ? previousPlace : null
+    const startMin = startForDay(dayAt)
+    const from = airport?.direction === 'arrival' ? airport.point : schedule[dayAt].arrivalPoint ||
+      (previousPlace && places.length && previousPlace.regionId !== places[0].regionId ? previousPlace : null)
     const result = scheduleDay(places, { startMin, transport: itinerary.transport, from })
     if (result.overflow) return false
     if (airport?.direction === 'departure' && airport.time) {
       return result.endMin + legMinutes(places.at(-1), airport.point, itinerary.transport) <= airport.time - 180
+    }
+    const endPoint = schedule[dayAt].endPoint
+    if (endPoint?.time) {
+      const last = places.at(-1) || from || previousPlace
+      if (!last) return false
+      return result.endMin + legMinutes(last, endPoint, itinerary.transport) <= timeToMinutes(endPoint.time)
     }
     return true
   }
@@ -664,7 +676,7 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
       const first = dayIndex(action.day)
       const second = dayIndex(action.withDay)
       if (first === second) throw editError('Choose two different days to swap.')
-      const content = ({ theme, travelNote, overnightArea, arrivalPoint, stops }) => ({ theme, travelNote, overnightArea, arrivalPoint, stops })
+      const content = ({ theme, travelNote, overnightArea, arrivalPoint, endPoint, stops }) => ({ theme, travelNote, overnightArea, arrivalPoint, endPoint, stops })
       const a = content(schedule[first])
       Object.assign(schedule[first], content(schedule[second]))
       Object.assign(schedule[second], a)
@@ -686,6 +698,41 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
       touched.add(dayAt)
       break
     }
+    case 'endpoint': {
+      const dayAt = dayIndex(action.day)
+      if (dayAt !== schedule.length - 1) throw editError('The trip’s final destination must be on the last day.')
+      const day = schedule[dayAt]
+      if (/(?:transfer to) .+airport/i.test(day.travelNote) && !day.endPoint) {
+        throw editError(`Day ${dayAt + 1} already has a flight transfer. Update that flight separately before changing its destination.`)
+      }
+      day.endPoint = action.location
+      const endNote = `End at ${action.location.name}; confirm road travel times${action.time ? ` and arrival by ${action.time}` : ''}.`
+      day.travelNote = day.travelNote ? `${day.travelNote.slice(0, Math.max(0, 239 - endNote.length)).trim()} ${endNote}`.trim() : endNote
+      if (!action.time) {
+        const last = day.stops.at(-1)
+        const place = last && placeById.get(last.placeId)
+        if (place && /^([01]\d|2[0-3]):[0-5]\d$/.test(last.startTime) &&
+          timeToMinutes(last.startTime) + parseDurationMinutes(place.duration) + legMinutes(place, action.location, itinerary.transport) > DAY_END_MIN) {
+          notes.push(`The final transfer may make day ${dayAt + 1} run late. Consider moving an earlier stop or allowing more travel time.`)
+        }
+        notes.push('No end time was specified; check the route and any flight or check-in requirements.')
+        break
+      }
+      let moved = 0
+      while (day.stops.length && !fitsDay(dayAt, day.stops)) {
+        const movable = [...day.stops].reverse().find((stop) => !preferences.mustVisitPlaceIds.includes(stop.placeId)) || day.stops.at(-1)
+        day.stops = day.stops.filter((stop) => stop !== movable)
+        relocate([movable], dayAt)
+        moved += 1
+      }
+      if (!fitsDay(dayAt, day.stops)) {
+        throw editError(`There is not enough time to reach ${action.location.name} on day ${dayAt + 1}. Try a later arrival time or another day.`)
+      }
+      if (moved) notes.push(`Day ${dayAt + 1} is tight, so ${moved} stop${moved === 1 ? ' was' : 's were'} moved to allow time for the journey.`)
+      notes.push('The final transfer is an estimate; check the route and any flight or check-in requirements.')
+      touched.add(dayAt)
+      break
+    }
     case 'arrival':
     case 'airport': {
       const dayAt = dayIndex(action.day)
@@ -693,10 +740,10 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
       const direction = action.type === 'arrival' ? 'arrival' : action.direction
       const regionId = placeById.get(day.stops[0]?.placeId)?.regionId ||
         keralaPlanningAreas.find((area) => area.name === day.overnightArea)?.id
-      const airport = action.arrivalPoint || AIRPORTS[action.airport] || Object.values(AIRPORTS).find((item) => item.regions.includes(regionId))
+      const airport = action.location || AIRPORTS[action.airport] || Object.values(AIRPORTS).find((item) => item.regions.includes(regionId))
       if (!airport) throw editError('Choose a day with a known Kerala area before adding an airport transfer.')
       if (direction === 'arrival') {
-        const point = action.arrivalPoint || { name: airport.name, lat: airport.lat, lng: airport.lng, kind: 'airport', time: action.time }
+        const point = action.location || { name: airport.name, lat: airport.lat, lng: airport.lng, kind: 'airport', time: action.time }
         const buffer = point.kind === 'airport' ? 120 : point.kind === 'landmark' ? 0 : 30
         day.arrivalPoint = point
         day.travelNote = action.time
@@ -706,6 +753,7 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
         if (action.time) {
           startOverrides.set(dayAt, Math.max(timeToMinutes(itinerary.startTime), timeToMinutes(action.time) + buffer))
         } else {
+          if (day.endPoint) throw editError(`Day ${dayAt + 1} already has a final destination. Update that destination separately before adding a flight transfer.`)
           notes.push('Add your arrival time to check whether the stops fit after arriving and travelling to the first stop.')
         }
       } else {
@@ -747,22 +795,22 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
   let previousLast = null
   for (const [dayAt, day] of schedule.entries()) {
     if (touched.has(dayAt) && protectedDays.has(dayAt) &&
-      !(['airport', 'arrival'].includes(action.type) && dayAt === dayIndex(action.day))) {
+      !(['airport', 'arrival', 'endpoint'].includes(action.type) && dayAt === dayIndex(action.day))) {
       throw editError(`Day ${dayAt + 1} has an arrival or airport transfer. Update that travel day separately so its timing is not lost.`)
     }
     if (touched.has(dayAt) && day.stops.length) {
       const places = day.stops.map((stop) => placeById.get(stop.placeId))
-      const startMin = startOverrides.get(dayAt) ?? timeToMinutes(itinerary.startTime)
+      const startMin = startForDay(dayAt)
       const regionChanged = previousLast && previousLast.regionId !== places[0].regionId
       if (!fitsDay(dayAt, day.stops)) {
         throw editError(`Day ${dayAt + 1} would be too rushed or miss a fixed-time stop. Try moving a stop to another day in the same area.`)
       }
       const airport = airportOverrides.get(dayAt)
-      const from = airport?.direction === 'arrival' ? airport.point : regionChanged ? previousLast : null
+      const from = airport?.direction === 'arrival' ? airport.point : day.arrivalPoint || (regionChanged ? previousLast : null)
       const { items } = scheduleDay(places, { startMin, transport: itinerary.transport, from })
       day.stops = day.stops.map((stop, at) => ({ ...stop, startTime: minutesToTime(items[at].startMin) }))
       setOvernight(dayAt)
-      if (!['airport', 'arrival', 'clear_day'].includes(action.type)) {
+      if (!['airport', 'arrival', 'endpoint', 'clear_day'].includes(action.type)) {
         day.theme = themeFor(areaName.get(places.at(-1).regionId), places)
       }
     }
@@ -803,7 +851,7 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
         schedule.map((day) => day.overnightArea),
         interests.length ? `Built around ${interests.join(', ')}.` : '',
       ),
-      days: schedule.map(({ theme, travelNote, overnightArea, arrivalPoint, stops }) => ({ theme, travelNote, overnightArea, ...(arrivalPoint ? { arrivalPoint } : {}), stops })),
+      days: schedule.map(({ theme, travelNote, overnightArea, arrivalPoint, endPoint, stops }) => ({ theme, travelNote, overnightArea, ...(arrivalPoint ? { arrivalPoint } : {}), ...(endPoint ? { endPoint } : {}), stops })),
       tips: generalTips({ transport: itinerary.transport, dietPreference: itinerary.dietPreference }),
     },
   }

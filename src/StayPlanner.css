@@ -46,6 +46,17 @@
 .stay-card button { border: 1px solid #b6efc4; border-radius: 8px; padding: 10px; color: #e6f4e8; background: transparent; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .stay-card button:hover:not(:disabled) { color: #0e2419; background: #b6efc4; }
 .stay-card button:disabled { color: #0e2419; background: #b6efc4; cursor: default; }
+.night-stay-picker { margin-top: 24px; border: 1px solid #405147; border-radius: 12px; padding: 18px; background: #18251e; }
+.night-stay-picker h3 { margin: 4px 0; color: #eef3ee; font-family: 'Outfit', sans-serif; font-size: 19px; }
+.night-stay-eyebrow { margin: 0; color: #b6efc4; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.night-stay-selected { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 0; color: #e6f0e7; font-size: 13px; }
+.night-stay-selected button { border: 0; padding: 4px; color: #ffbdb2; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }
+.night-stay-results { margin-top: 14px; }
+.night-stay-picker .stay-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.night-stay-picker .stay-card strong { color: #f3f5ef; }
+.night-stay-picker .stay-card p { color: #cfd9d1; }
+.night-stay-picker .stay-card button { border-color: #b6efc4; color: #e6f4e8; }
+.night-stay-picker .stay-card button:hover:not(:disabled) { color: #0e2419; background: #b6efc4; }
 
 .stay-chosen { margin-top: 24px; border-top: 1px solid #405147; padding-top: 20px; }
 .stay-chosen ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

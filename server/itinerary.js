@@ -382,6 +382,8 @@ export function validateKeralaItinerary(raw, {
 
     const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
     if (day.arrivalPoint != null && !arrivalPoint) return null
+    const endPoint = day.endPoint == null ? null : normalizeArrivalPoint(day.endPoint)
+    if (day.endPoint != null && !endPoint) return null
     const travelNote = clean(day.travelNote, 240)
     if (day.stops.length === 0 && !travelNote.trim()) return null
     const stops = []
@@ -411,6 +413,7 @@ export function validateKeralaItinerary(raw, {
       travelNote,
       overnightArea: day.overnightArea,
       ...(arrivalPoint ? { arrivalPoint } : {}),
+      ...(endPoint ? { endPoint } : {}),
       stops,
     })
   }

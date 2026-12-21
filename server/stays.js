@@ -1,7 +1,8 @@
 import { destinations } from '../src/destinations.js'
 import { hotels, typicalNightlyUsd } from '../src/hotels.js'
 import { estimateTrip, stayAdvice } from './estimate.js'
-import { exchangeRates, fuelPrice, geocode, roadMatrix, searchPlaces, fuzzyPlaces } from './external.js'
+import { exchangeRates, fuelPrice, geocode, roadMatrix, searchPlaces, fuzzyPlaces, searchLodgings } from './external.js'
+import { keralaPlanningAreas } from '../src/keralaPlaces.js'
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -119,6 +120,43 @@ export async function recommendStays(body) {
       farthestMinutes: Math.round(entry.farthestMinutes),
     })),
   }
+}
+
+function distanceKm(a, b) {
+  const rad = Math.PI / 180
+  const lat = (b.lat - a.lat) * rad
+  const lng = (b.lng - a.lng) * rad
+  const h = Math.sin(lat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(lng / 2) ** 2
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+export function rankNightStays(stays, lastPlace, nextPlace) {
+  const ranked = stays.map((stay, index) => ({
+    stay,
+    index,
+    score: (lastPlace ? distanceKm(lastPlace, stay) : 0) + (nextPlace ? 0.4 * distanceKm(stay, nextPlace) : 0),
+  }))
+  ranked.sort((a, b) => a.score - b.score || a.index - b.index)
+  const result = []
+  for (const { stay } of ranked) {
+    if (!result.some((item) => distanceKm(item, stay) < 0.05 && item.name.toLowerCase() === stay.name.toLowerCase())) result.push(stay)
+    if (result.length === 6) break
+  }
+  return result
+}
+
+export async function recommendNightStays(body) {
+  if (body.destinationId !== 'kerala' || !keralaPlanningAreas.some((area) => area.name === body.overnightArea)) {
+    throw new ApiError(400, 'Choose a valid Kerala overnight area.')
+  }
+  const destination = findDestination(body.destinationId)
+  if (!Array.isArray(body.placeIds) || body.placeIds.length > 4 ||
+    (body.nextPlaceId != null && typeof body.nextPlaceId !== 'string')) throw new ApiError(400, 'The itinerary is not valid.')
+  const places = pickPlacesAllowEmpty(destination, body.placeIds)
+  const nextPlace = body.nextPlaceId ? pickPlaces(destination, [body.nextPlaceId])[0] : null
+  const { lat, lng } = BOUNDS.kerala
+  const stays = await searchLodgings(body.overnightArea, [lng[0], lat[0], lng[1], lat[1]])
+  return { stays: rankNightStays(stays, places.at(-1), nextPlace) }
 }
 
 export async function lookupStay(body) {
