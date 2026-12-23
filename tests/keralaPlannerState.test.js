@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveKeralaRequiredRegionIds } from '../src/keralaPlannerState.js'
+import { hasChangedKeralaSelection, resolveKeralaRequiredRegionIds } from '../src/keralaPlannerState.js'
 
 test('an explicit Kerala map selection takes precedence over restored planner state', () => {
   assert.deepEqual(resolveKeralaRequiredRegionIds({
@@ -33,4 +33,13 @@ test('without an explicit map selection, restored planner preferences remain the
     plannerState: null,
     itinerary: { tripPreferences: { requiredRegionIds: ['kochi'] } },
   }), ['kochi'])
+})
+
+test('a different explicit map selection invalidates the restored itinerary, regardless of ordering', () => {
+  const itinerary = { tripPreferences: { requiredRegionIds: ['kochi', 'munnar'] } }
+  assert.equal(hasChangedKeralaSelection(true, ['munnar'], itinerary), true)
+  assert.equal(hasChangedKeralaSelection(true, [], itinerary), true)
+  assert.equal(hasChangedKeralaSelection(true, ['munnar', 'kochi'], itinerary), false)
+  assert.equal(hasChangedKeralaSelection(false, ['munnar'], itinerary), false)
+  assert.equal(hasChangedKeralaSelection(true, ['munnar'], null), false)
 })

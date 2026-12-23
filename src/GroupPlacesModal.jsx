@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Arrow } from './Icons'
+import PhotoCredit from './PhotoCredit'
 import './PlaceDetailsModal.css'
 
 export default function GroupPlacesModal({
@@ -55,17 +56,20 @@ export default function GroupPlacesModal({
                     <strong>{place.name}</strong>
                     <span className="group-place-category">{place.category}</span>
                     {place.duration && <span className="group-place-duration">{place.duration}</span>}
+                    {place.locationPending && <span>Map location pending</span>}
                   </span>
                   <span className="group-place-arrow"><Arrow diagonal /></span>
                 </button>
+                {place.imageCredit && <small className="group-place-credit"><PhotoCredit credit={place.imageCredit} /></small>}
                 <button
                   type="button"
                   className={`group-place-add${isSelected ? ' is-added' : ''}`}
                   aria-pressed={isSelected}
+                  disabled={place.locationPending}
                   onClick={() => onTogglePlace(place.id)}
                 >
-                  {isSelected ? selectedLabel : addLabel}
-                  <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                  {place.locationPending ? 'Location needed before planning' : isSelected ? selectedLabel : addLabel}
+                  {!place.locationPending && <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>}
                 </button>
               </div>
             )

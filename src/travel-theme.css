@@ -169,17 +169,13 @@ footer .logo-dot, .footer-inner > span { color: var(--travel-rust); }
   background: var(--travel-sand);
   background-image: none;
 }
-.destination-hero { color: #fffaf1; background: #57402d; }
-.destination-hero::before { background: linear-gradient(90deg, #271b13dc 0%, #392719a6 43%, #3927191f 100%), var(--destination-image) center 48% / cover; }
-.destination-hero::after { display: none; }
-.destination-back { color: #f4e5cf; }
-.destination-back:hover { color: #f2c77f; }
-.destination-hero .eyebrow, .destination-hero .eyebrow span { color: #f2d6a7; }
-.destination-hero h1 { color: #fffaf1; }
-.destination-hero h1 em, .destination-hero .eyebrow span { color: #e3b46d; }
-.destination-overview { color: #fbf1e2; }
-.destination-hero-caption { color: #fff6e8; }
-.destination-hero-caption span + span::before { background: #e3b46d; }
+.destination-hero { color: var(--travel-ink); background: var(--travel-sand); }
+.destination-back { color: #765d48; }
+.destination-back:hover { color: var(--travel-rust); }
+.destination-hero .eyebrow, .destination-hero .eyebrow span { color: #98765b; }
+.destination-hero h1 { color: var(--travel-ink); }
+.destination-hero h1 em, .destination-hero .eyebrow span { color: var(--travel-rust); }
+.destination-overview { color: var(--travel-muted); }
 .planner-primary { color: #fffaf1; background: var(--travel-rust); box-shadow: 0 10px 24px #25170f50; }
 .planner-primary:hover { color: #fffaf1; background: #85412b; }
 .planner-workspace {
@@ -459,7 +455,7 @@ footer .logo-dot, .footer-inner > span { color: var(--travel-rust); }
   .travel-card { right: 1%; }
   .journey-divider-inner { background: transparent; }
   .destination-page#top { padding-top: 120px; }
-  .destination-hero { min-height: 540px; }
+  .destination-hero { min-height: 0; }
   .planner-workspace { background: var(--travel-sand); }
   .dietary-banner { background: linear-gradient(120deg, #eee1cd, #f8f1e6); }
   .working-itinerary-page { padding-top: 105px; }

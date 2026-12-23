@@ -120,6 +120,9 @@ function parseRequest(body) {
   if (!placeIds.length || placeIds.some((id) => !destination.places.some((place) => place.id === id))) {
     throw new HttpError(400, 'Choose at least one valid place.')
   }
+  if (placeIds.some((id) => destination.places.find((place) => place.id === id).locationPending)) {
+    throw new HttpError(422, 'A selected place needs a verified map location before it can be added to an itinerary.')
+  }
   const days = Number(body.days)
   const travelers = Number(body.travelers)
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new HttpError(400, 'Days must be between 1 and 14.')
@@ -307,7 +310,7 @@ async function handleKeralaPlan(request, response) {
 
 function keralaEditValidationInput(input) {
   return {
-    places: keralaTripDestination.places,
+    places: keralaTripDestination.places.filter((place) => !place.locationPending),
     days: input.itinerary.days,
     requiredRegionIds: input.itinerary.tripPreferences.requiredRegionIds,
     mustVisitPlaceIds: input.itinerary.tripPreferences.mustVisitPlaceIds,
@@ -359,7 +362,7 @@ async function handleKeralaItineraryEdit(request, response) {
   const provider = await selectAiProvider(uid)
   const raw = await callAi(provider, buildKeralaEditPrompt(input), keralaItinerarySchema, 'kerala_trip_itinerary_edit')
   const itinerary = validateKeralaItinerary(raw, {
-    places: keralaTripDestination.places,
+    places: keralaTripDestination.places.filter((place) => !place.locationPending),
     days: input.itinerary.days,
     requiredRegionIds: input.itinerary.tripPreferences.requiredRegionIds,
     mustVisitPlaceIds: input.itinerary.tripPreferences.mustVisitPlaceIds,

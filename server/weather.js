@@ -39,10 +39,8 @@ async function loadForecast(destination, apiKey, fetchImpl, regionId) {
   const cached = forecastCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) return cached.promise
 
-  const points = regionId
-    ? destination.places.filter((place) => place.regionId === regionId)
-    : destination.places
-  if (!points.length) throw new ForecaWeatherError(400, 'Unknown weather region.')
+  const points = destination.places.filter((place) => !place.locationPending && (!regionId || place.regionId === regionId))
+  if (!points.length) throw new ForecaWeatherError(500, 'Weather location is not configured correctly.')
   const lat = points.reduce((sum, place) => sum + place.lat, 0) / points.length
   const lng = points.reduce((sum, place) => sum + place.lng, 0) / points.length
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {

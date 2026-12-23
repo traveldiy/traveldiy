@@ -247,13 +247,62 @@ function pickPlaces(pool, count, mustIds, interests) {
   return chosen
 }
 
+function circuitGroups(pool, total, count, mustIds, interests, routeOptions) {
+  const targets = chunkBalanced(Array.from({ length: count }), total).map((chunk) => chunk.length)
+  const groups = targets.map(() => [])
+  const required = pool.filter((place) => mustIds.has(place.id))
+  const available = pool.filter((place) => !mustIds.has(place.id))
+
+  for (const place of required) {
+    const open = groups.filter((group, index) => group.length < targets[index])
+    const matching = open.find((group) => group.some((item) => item.circuitId === place.circuitId))
+    const empty = open.find((group) => group.length === 0)
+    const group = matching || empty || argBest(open, (items) => distanceKm(centroid(items), place))
+    group.push(place)
+  }
+
+  for (const [index, group] of groups.entries()) {
+    while (group.length < targets[index]) {
+      let candidates = available
+      if (!group.length) {
+        const usedCircuits = new Set(groups.flat().map((place) => place.circuitId))
+        const unused = available.filter((place) => !usedCircuits.has(place.circuitId))
+        if (unused.length) candidates = unused
+      }
+      const next = argBest(candidates, (place) => {
+        const overlap = (place.interests || []).filter((interest) => interests.includes(interest)).length
+        const sameCircuit = group.some((item) => item.circuitId === place.circuitId)
+        const categoryCount = group.filter((item) => item.category === place.category).length
+        const distance = group.length ? distanceKm(centroid(group), place) : 0
+        return 20 * overlap - 6 * categoryCount + (sameCircuit ? 45 : 0) - 2 * distance
+      }, -1)
+      group.push(next)
+      available.splice(available.indexOf(next), 1)
+    }
+  }
+
+  return tourOrder(groups.map((places) => ({ ...centroid(places), places })), routeOptions)
+    .map((group) => group.places)
+}
+
+function permutations(items) {
+  return items.length <= 1
+    ? [items]
+    : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
+}
+
 function bestRoute(startId, middle, endId, centers) {
   const length = (route) => route.slice(1).reduce((sum, id, index) => sum + distanceKm(centers.get(route[index]), centers.get(id)), 0)
-  const permute = (items) => items.length <= 1
-    ? [items]
-    : items.flatMap((item, index) => permute([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
   const tail = startId === endId && !middle.length ? [] : [endId]
-  return argBest(permute(middle).map((order) => [startId, ...order, ...tail]), length)
+  return argBest(permutations(middle).map((order) => [startId, ...order, ...tail]), length)
+}
+
+function bestSelectedRoute(selected, startId, endId, centers) {
+  const length = (route) => {
+    const journey = [startId, ...route, endId]
+    return journey.slice(1).reduce((sum, id, index) => sum + distanceKm(centers.get(journey[index]), centers.get(id)), 0)
+  }
+  return argBest(permutations(selected), length)
 }
 
 function routeInsertion(route, candidates, centers, minStops, pools) {
@@ -294,15 +343,25 @@ export function planKeralaItinerary(input) {
   const pools = new Map()
   for (const place of places) pools.set(place.regionId, [...(pools.get(place.regionId) || []), place])
   const centers = new Map([...pools].map(([id, pool]) => [id, centroid(pool)]))
+  for (const id of [startAreaId, endAreaId]) {
+    if (!centers.has(id)) {
+      const areaPlaces = keralaTripDestination.places.filter((place) => place.regionId === id && Number.isFinite(place.lat) && Number.isFinite(place.lng))
+      if (areaPlaces.length) centers.set(id, centroid(areaPlaces))
+    }
+  }
   const mustIds = new Set(mustVisitPlaceIds)
   const perDay = Math.max(minStopsPerDay, PACE_STOPS[pace] ?? 3)
 
-  const core = [...new Set([startAreaId, endAreaId, ...requiredRegionIds])]
+  const core = requiredRegionIds.length
+    ? [...new Set(requiredRegionIds)]
+    : [...new Set([startAreaId, endAreaId])]
   if (core.length > days) throw notViable(`${core.length} areas, including your arrival and departure areas, need at least one day each.`)
   const empty = core.find((id) => !pools.get(id)?.length)
   if (empty) throw notViable(`${areaName.get(empty)} has no matching places.`)
 
-  let route = bestRoute(startAreaId, core.filter((id) => id !== startAreaId && id !== endAreaId), endAreaId, centers)
+  let route = requiredRegionIds.length
+    ? bestSelectedRoute(core, startAreaId, endAreaId, centers)
+    : bestRoute(startAreaId, core.filter((id) => id !== startAreaId && id !== endAreaId), endAreaId, centers)
   const allocate = () => {
     const alloc = route.map(() => 1)
     for (const id of new Set(route)) {
@@ -339,13 +398,18 @@ export function planKeralaItinerary(input) {
     const previousId = route.slice(0, first).reverse().find((regionId) => regionId !== id)
     const nextId = route.slice(last + 1).find((regionId) => regionId !== id)
     const total = regionDays(id)
-    const count = Math.min(pools.get(id).length, Math.max(total * minStopsPerDay, Math.min(total * perDay, total * MAX_STOPS_PER_DAY)))
-    const chosen = pickPlaces(pools.get(id), count, mustIds, interests)
-    const path = tourOrder(chosen, {
+    const mustCount = pools.get(id).filter((place) => mustIds.has(place.id)).length
+    const count = Math.min(pools.get(id).length, Math.max(total * minStopsPerDay, Math.min(total * perDay, total * MAX_STOPS_PER_DAY), mustCount))
+    const routeOptions = {
       from: previousId ? centers.get(previousId) : null,
       awayFrom: !previousId && nextId ? centers.get(nextId) : null,
-    })
-    queues.set(id, chunkBalanced(path, total))
+    }
+    if (pools.get(id).every((place) => place.circuitId)) {
+      queues.set(id, circuitGroups(pools.get(id), total, count, mustIds, interests, routeOptions))
+    } else {
+      const chosen = pickPlaces(pools.get(id), count, mustIds, interests)
+      queues.set(id, chunkBalanced(tourOrder(chosen, routeOptions), total))
+    }
   }
 
   const dayRegions = []
@@ -384,7 +448,9 @@ export function planKeralaItinerary(input) {
     }
     if (day.overflow) travelNote = `${travelNote} A full day: skip a stop if you want a slower pace.`.trim()
     return {
-      theme: themeFor(name, day.ordered),
+      theme: day.ordered.some((place) => place.circuitId)
+        ? `${name}: ${[...new Set(day.ordered.map((place) => place.circuitId).filter(Boolean))].join(' & ')}`.slice(0, 80)
+        : themeFor(name, day.ordered),
       travelNote: travelNote.slice(0, 240),
       overnightArea: name,
       stops: day.items.map(({ place, startMin: start }) => ({
@@ -410,15 +476,16 @@ export function planKeralaItinerary(input) {
 }
 
 export function planDestinationItinerary({ destination, stay, placeIds, days, transport, startTime, dietPreference }) {
-  const places = destination.places.filter((place) => placeIds.includes(place.id))
+  const availablePlaces = destination.places.filter((place) => !place.locationPending)
+  const places = availablePlaces.filter((place) => placeIds.includes(place.id))
   const destinationHotels = hotels.filter((hotel) => hotel.destination === destination.id)
   const areaNames = destinationHotels.length
     ? [...new Set(destinationHotels.map((hotel) => hotel.area))]
-    : [...new Set(destination.places.map((place) => place.group))]
+    : [...new Set(availablePlaces.map((place) => place.group))]
   const areaCenters = areaNames.map((area) => {
     const points = destinationHotels.length
       ? destinationHotels.filter((hotel) => hotel.area === area)
-      : destination.places.filter((place) => place.group === area)
+      : availablePlaces.filter((place) => place.group === area)
     return { area, ...centroid(points) }
   })
 
@@ -623,6 +690,7 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
     case 'add_place': {
       const place = placeById.get(action.placeId)
       if (!place) throw editError('That place is not available.')
+      if (place.locationPending) throw editError(`${place.name} needs a verified map location before it can be added.`)
       if (locate(action.placeId)) throw editError(`${place.name} is already in your itinerary.`)
       const dayAt = dayIndex(action.day)
       if (schedule[dayAt].stops.length >= MAX_STOPS_PER_DAY) throw editError(`Day ${dayAt + 1} already has ${MAX_STOPS_PER_DAY} stops. Remove or move one first.`)
@@ -831,10 +899,10 @@ export function applyKeralaEdit(itinerary, rawAction, catalog = keralaTripDestin
   const firstDay = schedule[0]
   const lastDay = schedule.at(-1)
   const regionsOf = (day) => new Set(day.stops.map((stop) => placeById.get(stop.placeId).regionId))
-  if (firstDay.stops.length && !regionsOf(firstDay).has(preferences.startArea)) {
+  if (!preferences.requiredRegionIds.length && firstDay.stops.length && !regionsOf(firstDay).has(preferences.startArea)) {
     throw editError(`Day 1 must include a stop in ${areaName.get(preferences.startArea)}, your arrival area.`)
   }
-  if (lastDay.stops.length && !regionsOf(lastDay).has(preferences.endArea)) {
+  if (!preferences.requiredRegionIds.length && lastDay.stops.length && !regionsOf(lastDay).has(preferences.endArea)) {
     throw editError(`Day ${schedule.length} must include a stop in ${areaName.get(preferences.endArea)}, your departure area.`)
   }
   for (const [dayAt, day] of schedule.entries()) {

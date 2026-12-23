@@ -11,7 +11,7 @@ import SiteHeader from './SiteHeader'
 import { keralaTripDestination } from './destinations'
 import { MAX_SAVED_TRIPS, SAVED_TRIP_LIMIT_MESSAGE } from './savedTrips'
 import { keralaRegions } from './keralaRegions'
-import { resolveKeralaRequiredRegionIds } from './keralaPlannerState'
+import { hasChangedKeralaSelection, resolveKeralaRequiredRegionIds } from './keralaPlannerState'
 import { defaultWeather, fetchItineraryWeather } from './weather'
 import {
   normalizeWorkingItinerary,
@@ -166,7 +166,9 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
   const [pace, setPace] = useState(restored.plannerState?.pace || restored.itinerary?.tripPreferences?.pace || 'balanced')
   const [startArea, setStartArea] = useState(restored.plannerState?.startArea || restored.itinerary?.tripPreferences?.startArea || 'kochi')
   const [endArea, setEndArea] = useState(restored.plannerState?.endArea || restored.itinerary?.tripPreferences?.endArea || 'trivandrum')
-  const [draft, setDraft] = useState(restored.draft)
+  const [endAreaIsAutomatic, setEndAreaIsAutomatic] = useState(!restored.plannerState?.endArea && !restored.itinerary?.tripPreferences?.endArea)
+  const selectionChanged = hasChangedKeralaSelection(hasInitialRegionSelection, initialRegionIds, restored.itinerary)
+  const [draft, setDraft] = useState(selectionChanged ? null : restored.draft)
   const [stayState, setStayState] = useState(restored.itinerary?.stayState || { perNight: true, stays: [], assignments: [] })
   const [aiExtra, setAiExtra] = useState(restored.itinerary?.aiExtra || null)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -183,12 +185,12 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
   const [generationError, setGenerationError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [detailPlace, setDetailPlace] = useState(null)
-  const [savedTripId, setSavedTripId] = useState(restored.itinerary?.savedTripId || null)
-  const [hasSavedItinerary, setHasSavedItinerary] = useState(Boolean(restored.itinerary?.savedTripId))
+  const [savedTripId, setSavedTripId] = useState(selectionChanged ? null : restored.itinerary?.savedTripId || null)
+  const [hasSavedItinerary, setHasSavedItinerary] = useState(!selectionChanged && Boolean(restored.itinerary?.savedTripId))
   const [savedTripsState, setSavedTripsState] = useState({ uid: null, items: [] })
   const [savedTripsLoading, setSavedTripsLoading] = useState(false)
   const [savedTripsError, setSavedTripsError] = useState('')
-  const [draftNeedsRefresh, setDraftNeedsRefresh] = useState(restored.draftNeedsRefresh)
+  const [draftNeedsRefresh, setDraftNeedsRefresh] = useState(selectionChanged || restored.draftNeedsRefresh)
   const [weather, setWeather] = useState(defaultWeather)
   const [weatherError, setWeatherError] = useState('')
   const itineraryRegionIds = useMemo(
@@ -717,7 +719,13 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                 </label>
                 <label>
                   Number of days
-                  <input type="number" min="1" max="14" required value={days} onChange={(event) => { setDays(event.target.value); setDraft(null) }} />
+                  <input type="number" min="1" max="14" required value={days} onChange={(event) => {
+                    const value = event.target.value
+                    setDays(value)
+                    if (endAreaIsAutomatic && Number(value) === 1) setEndArea(startArea)
+                    else if (endAreaIsAutomatic && Number(value) > 1) setEndArea('trivandrum')
+                    setDraft(null)
+                  }} />
                 </label>
                 <label>
                   Start each day around
@@ -735,7 +743,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                 <span>02</span>
                 <div>
                   <h2>What do you want to experience?</h2>
-                  <p>Pick a few interests; the itinerary will mix places across the state.</p>
+                  <p>Pick a few interests to guide the places in your itinerary.</p>
                 </div>
               </div>
               <div className="kerala-trip-choice-grid">
@@ -757,7 +765,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                 <span>03</span>
                 <div>
                   <h2>Any must-visit areas?</h2>
-                  <p>Optional. Leave them all unchecked and we’ll choose areas that fit your days and interests.</p>
+                  <p>Only selected areas will appear as sightseeing destinations. Leave them all unchecked and we’ll choose areas that fit your days and interests.</p>
                 </div>
               </div>
               <div className="kerala-trip-area-grid">
@@ -826,19 +834,23 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                 <span>04</span>
                 <div>
                   <h2>Set your route and pace</h2>
-                  <p>These are starting points, not region-by-region itinerary steps.</p>
+                  <p>Arrival and departure areas help order your trip; they don’t add sightseeing stops outside your selected areas. Add an exact airport or other location through itinerary changes.</p>
                 </div>
               </div>
               <div className="kerala-trip-fields kerala-trip-route-fields">
                 <label>
                   Arriving near
-                  <select value={startArea} onChange={(event) => { setStartArea(event.target.value); setDraft(null) }}>
+                  <select value={startArea} onChange={(event) => {
+                    setStartArea(event.target.value)
+                    if (endAreaIsAutomatic && Number(days) === 1) setEndArea(event.target.value)
+                    setDraft(null)
+                  }}>
                     {keralaPlanningAreas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
                   </select>
                 </label>
                 <label>
                   Leaving from
-                  <select value={endArea} onChange={(event) => { setEndArea(event.target.value); setDraft(null) }}>
+                  <select value={endArea} onChange={(event) => { setEndArea(event.target.value); setEndAreaIsAutomatic(false); setDraft(null) }}>
                     {keralaPlanningAreas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
                   </select>
                 </label>
@@ -856,6 +868,13 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
                   </select>
                 </label>
               </div>
+              {dayCount === 1 && (
+                <p className="kerala-trip-form-note" role="status">
+                  {requiredRegionIds.length || startArea === endArea
+                    ? 'A one-day trip does not need an overnight stay.'
+                    : 'For a one-day trip, choose the same arrival and departure area or add days.'}
+                </p>
+              )}
               <fieldset className="kerala-trip-pace">
                 <legend>Trip pace</legend>
                 <div>
@@ -869,9 +888,10 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
               </fieldset>
             </section>
 
+            {selectionChanged && draftNeedsRefresh && !draft && <p className="kerala-trip-form-note" role="status">Your selected areas changed. Rebuild the itinerary to use your new selection; your previous itinerary is unchanged.</p>}
             {generationError && <p className="kerala-trip-error" role="alert">{generationError}</p>}
             <button className="kerala-trip-generate" type="submit" disabled={!user || authLoading || isGenerating}>
-              {isGenerating ? 'Building your itinerary…' : user ? draftNeedsRefresh ? 'Rebuild itinerary with favorites' : 'Create my full itinerary' : 'Log in to create my itinerary'}
+              {isGenerating ? 'Building your itinerary…' : user ? draftNeedsRefresh ? 'Rebuild itinerary' : 'Create my full itinerary' : 'Log in to create my itinerary'}
               <span aria-hidden="true"><Arrow diagonal /></span>
             </button>
             <p className="kerala-trip-form-note">Place timing is a suggestion. Live road times and opening-hour checks aren’t connected yet.</p>
@@ -882,7 +902,7 @@ export default function KeralaTripPlanner({ initialRegionIds = [], hasInitialReg
               <div className="kerala-trip-result-heading">
                 <div>
                   <p className="kerala-trip-eyebrow">YOUR COMPLETE TRIP</p>
-                  <h2>{days} days across <em>Kerala.</em></h2>
+                  <h2>{days} {dayCount === 1 ? 'day' : 'days'} across <em>Kerala.</em></h2>
                   {aiExtra?.summary && <p>{aiExtra.summary}</p>}
                 </div>
                 <button

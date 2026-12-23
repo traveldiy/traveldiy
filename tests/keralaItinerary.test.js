@@ -79,8 +79,8 @@ test('Kerala prompt carries day count, interest, route, and must-visit context',
   assert.match(prompt, /scenic views, beaches and coast/)
   assert.match(prompt, /Must include at least one place in each required area: Kochi \(kochi\), Varkala \(varkala\)/)
   assert.match(prompt, /Must include these exact places: Varkala Cliff \(varkala-cliff\)/)
-  assert.match(prompt, /Include at least one stop in Kochi on Day 1/)
-  assert.match(prompt, /at least one stop in Trivandrum on Day 2/)
+  assert.match(prompt, /Treat Kochi and Trivandrum as arrival and departure areas for route planning, not mandatory sightseeing stops/)
+  assert.match(prompt, /Sightseeing stops and overnight bases must be limited to these selected areas/)
   assert.match(prompt, /Trip start date: 2032-02-29/)
   assert.match(prompt, /Do not invent exact drive times/)
   for (const place of places) assert.ok(prompt.includes(place.id))
@@ -118,6 +118,21 @@ test('Kerala itinerary validator accepts distinct stops across required areas', 
   assert.equal(result.days.length, 2)
   assert.equal(result.days[1].overnightArea, 'Varkala')
   assert.equal(result.days[1].stops[0].placeId, 'varkala-cliff')
+})
+
+test('a selected-area plan rejects unselected sightseeing stops and overnight bases', () => {
+  const input = {
+    ...validationInput,
+    requiredRegionIds: ['varkala'],
+    mustVisitPlaceIds: [],
+    startAreaId: 'kochi',
+    endAreaId: 'kochi',
+    days: 1,
+  }
+  const selectedDay = day('Varkala', [stop('varkala-cliff'), stop('varkala-beach')])
+  assert.ok(validateKeralaItinerary({ ...itinerary, days: [selectedDay] }, input))
+  assert.equal(validateKeralaItinerary({ ...itinerary, days: [{ ...selectedDay, overnightArea: 'Kochi' }] }, input), null)
+  assert.equal(validateKeralaItinerary({ ...itinerary, days: [day('Varkala', [stop('varkala-cliff'), stop('fort-kochi-beach')])] }, input), null)
 })
 
 test('Kerala itinerary validator allows fewer unique stops on an explained long regional transfer', () => {
@@ -205,10 +220,10 @@ test('Kerala itinerary validator rejects empty days, duplicate or unknown stops,
     day('Kochi', [stop('fort-kochi-beach'), stop('chinese-fishing-nets')]),
     day('Kochi', [stop('fort-kochi-beach'), stop('chinese-fishing-nets')]),
   ]), validationInput), null)
-  assert.equal(validateKeralaItinerary(withDays([
+  assert.ok(validateKeralaItinerary(withDays([
     day('Varkala', [stop('varkala-cliff'), stop('varkala-beach')]),
     day('Kochi', [stop('fort-kochi-beach'), stop('chinese-fishing-nets')]),
-  ]), validationInput), null)
+  ]), validationInput))
   assert.equal(validateKeralaItinerary(withDays([
     day('Kochi', [{ ...stop('fort-kochi-beach'), startTime: '99:99' }, stop('chinese-fishing-nets')]),
     day('Varkala', [stop('varkala-cliff'), stop('varkala-beach')]),
@@ -253,9 +268,9 @@ test('Kerala itinerary editor accepts an explained airport transfer day without 
   }), null)
 })
 
-test('Kerala plan request validates dates and areas and retains arrival and departure places', () => {
+test('Kerala plan request limits places to selected areas and retains transit preferences', () => {
   const request = {
-    days: 5,
+    days: 2,
     travelers: 2,
     startDate: '2032-02-29',
     interests: ['beaches'],
@@ -270,9 +285,8 @@ test('Kerala plan request validates dates and areas and retains arrival and depa
   }
   const parsed = parseKeralaPlanRequest(request)
 
-  assert.equal(parsed.days, 5)
-  assert.ok(parsed.places.some((place) => place.regionId === 'kochi'))
-  assert.ok(parsed.places.some((place) => place.regionId === 'trivandrum'))
+  assert.equal(parsed.days, 2)
+  assert.ok(parsed.places.every((place) => place.regionId === 'varkala'))
   assert.equal(parsed.startAreaId, 'kochi')
   assert.equal(parsed.endAreaId, 'trivandrum')
   assert.deepEqual(parsed.mustVisitPlaceIds, ['varkala-cliff'])
@@ -335,8 +349,7 @@ test('Kerala itinerary edit request validates and keeps the existing itinerary c
   assert.match(prompt, /airport arrival or departure/)
   assert.match(prompt, /Make day 3 an airport departure day/)
   assert.match(prompt, /Each day can have at most 4 attraction stops/)
-  assert.match(prompt, /If Day 1 has attraction stops, at least one must be in Kochi/)
-  assert.match(prompt, /If Day 3 has attraction stops, at least one must be in Trivandrum/)
+  assert.match(prompt, /Arrival and departure areas are transit preferences, not mandatory sightseeing areas/)
   assert.match(prompt, /an airport is not an attraction stop and does not satisfy an attraction-area requirement/)
   const airportPrompt = buildKeralaEditPrompt({
     request: 'Travel from Cochin International Airport on day 1 and return to it on day 5.',
@@ -346,7 +359,7 @@ test('Kerala itinerary edit request validates and keeps the existing itinerary c
       tripPreferences: { ...parsed.itinerary.tripPreferences, endArea: 'munnar' },
     },
   })
-  assert.match(airportPrompt, /If Day 5 has attraction stops, at least one must be in Munnar/)
+  assert.match(airportPrompt, /Arrival and departure areas are transit preferences, not mandatory sightseeing areas/)
   assert.match(airportPrompt, /airport outside the selected departure area/)
   assert.throws(() => parseKeralaItineraryEditRequest({
     request: 'Make day 3 an airport departure day.',
@@ -371,6 +384,11 @@ test('Kerala catalogue has unique place IDs, valid areas, and interest tags', ()
     assert.ok(areaIds.has(place.regionId), `${place.id} has an unknown area`)
     assert.ok(place.interests.length > 0)
     assert.ok(place.interests.every((interest) => interestIds.has(interest)))
-    assert.ok(Number.isFinite(place.lat) && Number.isFinite(place.lng))
+    if (place.locationPending) {
+      assert.equal(place.lat, undefined)
+      assert.equal(place.lng, undefined)
+    } else {
+      assert.ok(Number.isFinite(place.lat) && Number.isFinite(place.lng))
+    }
   }
 })

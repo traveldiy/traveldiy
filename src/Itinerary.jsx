@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Star } from './Icons'
 import WeatherBackdrop from './WeatherBackdrop'
+import PhotoCredit from './PhotoCredit'
 import { weatherIcons } from './weather'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -51,10 +52,7 @@ function PhotoCarousel({ destinationId, place }) {
         {visible.map((photo) => (
           <li key={photo.url}>
             <img src={photo.url} alt={photo.alt || place.name} loading="lazy" onError={() => setBroken((current) => new Set(current).add(photo.url))} />
-            <small>
-              Photo: <a href={photo.source} target="_blank" rel="noreferrer">{photo.author}</a>
-              {photo.licenseUrl ? <> · <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a></> : ` · ${photo.license}`}
-            </small>
+            <small><PhotoCredit credit={photo} /></small>
           </li>
         ))}
       </ul>
@@ -227,7 +225,7 @@ export default function Itinerary({
             )}
           </header>
             {day.travelNote && <p className="day-travel-note">{day.travelNote}</p>}
-            {day.overnightArea && !day.endPoint && (!perNightStays || index < draft.length - 1) && <p className="day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
+            {draft.length > 1 && day.overnightArea && !day.endPoint && (!perNightStays || index < draft.length - 1) && <p className="day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
           {(day.places.length || dayStart || dayEnd) ? (
             <>
               <DayMap places={day.places} start={dayStart} end={dayEnd} driving={driving} />

@@ -39,7 +39,7 @@ export function normalizeWorkingItinerary(value, destination) {
     !Array.isArray(value.schedule) || value.schedule.length < 1 || value.schedule.length > 14 ||
     value.days !== value.schedule.length) return null
 
-  const knownPlaces = new Map(destination.places.map((place) => [place.id, place]))
+  const knownPlaces = new Map(destination.places.filter((place) => !place.locationPending).map((place) => [place.id, place]))
   const seen = new Set()
   const schedule = []
   for (const [index, day] of value.schedule.entries()) {

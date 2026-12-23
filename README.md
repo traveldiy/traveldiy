@@ -15,6 +15,8 @@ Open the local URL printed by Vite. Run `npm run build` for a production build a
 
 The landing page links to destination guides for Kochi and Bali. Each guide has curated sample places, category filters, a shortlist, and trip preference fields. Travelers can create a locally generated draft or an AI-generated itinerary.
 
+Destination guides show simplified OpenStreetMap boundary outlines with place pins; connector lines lead to approximate coordinates. Places awaiting verified coordinates are not plotted. The Munnar outline depicts the wider Devikulam area.
+
 The locally generated draft is a front-end prototype: it does not calculate live travel times or exchange rates, or filter restaurants by diet. Destination photos are loaded from Unsplash and Wikimedia Commons and fonts from Google Fonts, so they require an internet connection. Wikimedia photo credits and license links appear on their cards; photos are cropped to fit. Locations without verified venue-specific photos show a placeholder.
 
 ## Firebase authentication and saved trips
@@ -74,6 +76,10 @@ Foreca Freemium includes up to 2,000 requests per day and is for non-commercial 
 ## Planner engine
 
 Itineraries are built by a deterministic, algorithmic planner (`server/planner.js`): place selection by interests, region routing, nearest-neighbour + 2-opt ordering, time scheduling and structured edits (remove/move places, swap days, free a day, airport arrival/departure). It needs no AI keys and costs nothing per request. The API still requires login and a per-user rate limit.
+
+Munnar attractions are organized into circuits. The planner favors stops in the same circuit on a day and respects selected favorites; if necessary, it can combine nearby circuits. Places awaiting a verified map location are visible as placeholders but cannot yet be selected or routed. Seetha Devi Lake is only included when explicitly selected and requires prior permission. No star ratings are used yet. Munnar photos are individually selected from Wikimedia Commons with attribution and license links; attractions without a verified photo retain a placeholder.
+
+When Kerala areas are selected, sightseeing and overnight bases stay within those areas. Arrival and departure areas guide route ordering without adding attractions there; an exact airport or other transit point can be added through itinerary changes. With no areas selected, the planner chooses areas based on the trip preferences.
 
 The earlier OpenAI/Gemini path remains in the code but is dormant; set `PLANNER_ENGINE=ai` to re-enable it.
 

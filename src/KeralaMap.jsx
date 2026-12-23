@@ -3,6 +3,7 @@ import SiteFooter from './SiteFooter'
 import SiteHeader from './SiteHeader'
 import { keralaOutline } from './keralaOutline'
 import { keralaRegions } from './keralaRegions'
+import { connectorPath } from './mapConnector'
 import './KeralaMap.css'
 
 const VIEWBOX_WIDTH = 760
@@ -38,13 +39,6 @@ const locations = keralaRegions.map((location) => {
     pin: { x: point.x + offset.x, y: point.y + offset.y },
   }
 })
-
-function connectorPath(location) {
-  const { point, pin } = location
-  const direction = pin.x > point.x ? 1 : -1
-  const endY = pin.y
-  return `M${point.x.toFixed(1)},${point.y.toFixed(1)} C${(point.x + direction * 34).toFixed(1)},${(point.y + 28).toFixed(1)} ${(pin.x - direction * 24).toFixed(1)},${(endY - 30).toFixed(1)} ${pin.x},${endY}`
-}
 
 export default function KeralaMap({ initialRegionIds = [] }) {
   const [selectedRegionIds, setSelectedRegionIds] = useState(() => (
@@ -134,7 +128,7 @@ export default function KeralaMap({ initialRegionIds = [] }) {
             <aside className="kerala-map-sidebar">
               <p className="kerala-map-sidebar-label">SET YOUR PRIORITIES</p>
               <h2>Pick your <em>must-visits.</em></h2>
-              <p className="kerala-map-hint">These are optional priorities, not separate itineraries. The trip planner can add other Kerala places that fit your interests.</p>
+              <p className="kerala-map-hint">Choose the areas you want to explore in one trip. If you leave them all unselected, the planner can choose areas based on your interests.</p>
               <div className="kerala-map-locations">
                 {locations.map((location) => (
                   <div className="kerala-map-region" key={location.id}>

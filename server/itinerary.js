@@ -162,8 +162,14 @@ export function buildKeralaPrompt({
   )).join('\n')
   const areasById = new Map(keralaPlanningAreas.map((area) => [area.id, area.name]))
   const requiredAreas = requiredRegionIds.length
-    ? `Must include at least one place in each required area: ${requiredRegionIds.map((id) => `${areasById.get(id)} (${id})`).join(', ')}.`
+    ? `Must include at least one place in each required area: ${requiredRegionIds.map((id) => `${areasById.get(id)} (${id})`).join(', ')}. Sightseeing stops and overnight bases must be limited to these selected areas.`
     : 'No specific area is mandatory; choose the route that best fits the trip.'
+  const endpointRule = requiredRegionIds.length
+    ? `Treat ${startArea} and ${endArea} as arrival and departure areas for route planning, not mandatory sightseeing stops. Do not invent an airport or other precise transport point.`
+    : `Include at least one stop in ${startArea} on Day 1 and at least one stop in ${endArea} on Day ${days}. These are required arrival and departure areas.`
+  const allowedOvernightAreas = requiredRegionIds.length
+    ? requiredRegionIds.map((id) => areasById.get(id))
+    : keralaPlanningAreas.map((area) => area.name)
   const placesById = new Map(places.map((place) => [place.id, place]))
   const requiredPlaces = mustVisitPlaceIds.map((id) => placesById.get(id)).filter(Boolean)
   const requiredPlaceInstruction = requiredPlaces.length
@@ -179,7 +185,7 @@ export function buildKeralaPrompt({
   return `${retryInstruction}You are a careful travel planner for Kerala, India.
 
 FEASIBILITY GATE — decide before creating the itinerary:
-1. Determine whether every selected must-visit area and exact must-visit place can be covered within exactly ${days} days, while also including the arrival and departure areas, meeting normal-day stop limits, allowing fewer stops only on a genuine long-distance regional transfer day, and keeping travel realistic.
+1. Determine whether every selected must-visit area and exact must-visit place can be covered within exactly ${days} days, accounting for arrival and departure, meeting normal-day stop limits, allowing fewer stops only on a genuine long-distance regional transfer day, and keeping travel realistic.
 2. If it is not realistically feasible, do not force or invent an itinerary. Return viability "not_viable", explain briefly in viabilityReason which area or travel constraint makes it infeasible and recommend adding days or selecting fewer must-visit areas. Return days as an empty array and tips as an empty array.
 3. If feasible, return viability "viable" and an empty viabilityReason, then produce the itinerary under all rules below. Do not mark a trip not viable merely because optional places are omitted.
 
@@ -187,7 +193,7 @@ NON-NEGOTIABLE OUTPUT CONTRACT:
 1. Return exactly ${days} day objects. This number is fixed; do not add, remove, combine, or split days.
 2. Normal days must contain at least ${minStopsPerDay} and at most 4 stops. A genuine long-distance transfer between distant regions may have fewer stops, including zero, only when travelNote names both regions and clearly explains the transfer. Never repeat a stop to meet a daily minimum; all stop IDs must be unique and must come from the available places below.
 3. Include all required areas and exact must-visit places listed in the trip details. When no individual places are mandatory, choose suitable places from the available list; do not treat an empty must-visit list as a missing requirement.
-4. Day 1 must include a place in ${startArea}; Day ${days} must include a place in ${endArea}.
+4. ${endpointRule}
 5. Every overnightArea must exactly match one of the allowed area names. Every stop needs a valid 24-hour HH:MM time and a short tip. Return at least 3 general tips.
 If constraints seem difficult, keep the exact day count and distribute distinct available places across normal days. Do not invent stops or repeat an ID to meet a minimum; use the transfer-day exception only for a genuinely long regional move with an explanatory travelNote.
 
@@ -209,13 +215,13 @@ Rules:
 - Select places that match the trip interests and make the days feel complete, but do not try to include every available place.
 - Include all mandatory areas above. Arrange stops in a geographically sensible order, cluster nearby places, and avoid unnecessary cross-state backtracking. The coordinates and area labels are supplied for this purpose.
 - Account for travel between different areas in the day theme and travelNote. For a long regional transfer day below the normal stop minimum, explain the origin-to-destination move in travelNote instead of adding or repeating attractions. Do not invent exact drive times, distances, opening hours, or transport schedules; live route estimates are not available.
-- Include at least one stop in ${startArea} on Day 1 and at least one stop in ${endArea} on Day ${days}. These are required arrival and departure areas.
-- Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Choose a sensible overnight base for each day, including the final day.
+- ${endpointRule}
+- Set overnightArea to one of these exact area names: ${allowedOvernightAreas.join(', ')}. Choose a sensible overnight base for each day, including the final day.
 - Use realistic 24-hour HH:MM start times, respecting typical visit durations and the requested start time. Do not schedule before the daily start time.
 - Tips must be brief and grounded in the supplied context. Do not invent ticket prices, schedules, or guaranteed experiences.
 - Return a concise summary and 3 to 5 general practical tips.
 
-Before returning a viable plan, privately verify the day count is exactly ${days}, every normal day has ${minStopsPerDay}–4 distinct valid stops, any below-minimum day is a genuine long regional transfer with a clear origin-to-destination travelNote, no stop ID is repeated, all required areas and must-visits appear, Day 1 and Day ${days} use the specified route areas, all overnightArea values are allowed, and all stop times and tips are valid. If those requirements cannot be met realistically, return the not_viable response instead.`
+Before returning a viable plan, privately verify the day count is exactly ${days}, every normal day has ${minStopsPerDay}–4 distinct valid stops, any below-minimum day is a genuine long regional transfer with a clear origin-to-destination travelNote, no stop ID is repeated, all required areas and must-visits appear, the arrival and departure rules are followed, all overnightArea values are allowed, and all stop times and tips are valid. If those requirements cannot be met realistically, return the not_viable response instead.`
 }
 
 export function buildKeralaEditPrompt({ itinerary, request }) {
@@ -232,7 +238,7 @@ const currentDays = itinerary.schedule.map((day, index) => ({
     startTime: stop.startTime,
   })),
 }))
-const availablePlaces = keralaTripDestination.places.map((place) => (
+const availablePlaces = keralaTripDestination.places.filter((place) => !place.locationPending).map((place) => (
   `- ${place.id} | ${place.name} | ${place.group} (${place.regionId}) | ${place.category} | typical visit ${place.duration} | ${place.description || 'No additional context.'}`
 )).join('\n')
 const preferences = itinerary.tripPreferences
@@ -256,7 +262,9 @@ Traveler's edit request: ${JSON.stringify(request)}
 Rules:
 - Return exactly ${itinerary.days} days. Keep days not affected by the request as unchanged as practical, including their stop order. Modify only what is needed to satisfy the request.
 - Use only available place IDs, use each place at most once, keep every must-visit place, and include at least one place from each required area. Each day can have at most 4 attraction stops.
-- If Day 1 has attraction stops, at least one must be in ${areaNames.get(preferences.startArea)}. If Day ${itinerary.days} has attraction stops, at least one must be in ${areaNames.get(preferences.endArea)}. These are the trip's existing arrival and departure area preferences; do not change them.
+- ${preferences.requiredRegionIds.length
+    ? 'Arrival and departure areas are transit preferences, not mandatory sightseeing areas. Keep the existing selected areas and favorite places unless the traveler explicitly requests a change.'
+    : `If Day 1 has attraction stops, at least one must be in ${areaNames.get(preferences.startArea)}. If Day ${itinerary.days} has attraction stops, at least one must be in ${areaNames.get(preferences.endArea)}. These are the trip's existing arrival and departure area preferences; do not change them.`}
 - A day may have no attraction stops only when it is a transfer or departure day and its travelNote explains the plan. Keep at least one attraction stop somewhere in the full trip.
 - For an airport arrival or departure, describe the transfer in that day's travelNote; an airport is not an attraction stop and does not satisfy an attraction-area requirement. If the traveler requests an airport outside the selected departure area, account for the transfer without pretending the airport is in that area. Do not invent an airport attraction ID, flight number, departure time, route duration, or fare. Recommend confirming airport and airline details.
 - Set overnightArea to one of these exact area names: ${keralaPlanningAreas.map((area) => area.name).join(', ')}. Use an empty string only for a transfer-only day when the traveler leaves and will not stay overnight.
@@ -361,6 +369,10 @@ export function validateKeralaItinerary(raw, {
     points.push(place)
     regionPoints.set(place.regionId, points)
   }
+  if (!regionPoints.has(startAreaId)) {
+    const arrivalPlaces = keralaTripDestination.places.filter((place) => place.regionId === startAreaId && Number.isFinite(place.lat) && Number.isFinite(place.lng))
+    if (arrivalPlaces.length) regionPoints.set(startAreaId, arrivalPlaces)
+  }
   const regionCenters = new Map([...regionPoints].map(([regionId, points]) => [
     regionId,
     {
@@ -379,6 +391,7 @@ export function validateKeralaItinerary(raw, {
       typeof day.travelNote !== 'string' ||
       typeof day.overnightArea !== 'string' ||
       (!areaNames.has(day.overnightArea) && !(allowEmptyDays && day.stops.length === 0 && day.overnightArea === ''))) return null
+    if (!allowEmptyDays && requiredRegionIds.length && !requiredRegionIds.includes(areaIdByName.get(day.overnightArea))) return null
 
     const arrivalPoint = day.arrivalPoint == null ? null : normalizeArrivalPoint(day.arrivalPoint)
     if (day.arrivalPoint != null && !arrivalPoint) return null
@@ -390,6 +403,7 @@ export function validateKeralaItinerary(raw, {
     for (const stop of day.stops) {
       const place = placeById.get(stop?.placeId)
       if (!place || seenPlaces.has(place.id) ||
+        (!allowEmptyDays && requiredRegionIds.length && !requiredRegionIds.includes(place.regionId)) ||
         typeof stop.startTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.startTime) ||
         typeof stop.tip !== 'string' || !stop.tip.trim()) return null
       seenPlaces.add(place.id)
@@ -405,8 +419,8 @@ export function validateKeralaItinerary(raw, {
       !hasExplainedLongTransfer(dayIndex, { ...day, travelNote }, cleanDays, startAreaId, placeById, regionCenters, areaIdByName)) return null
 
     const dayRegions = new Set(stops.map(({ placeId }) => placeById.get(placeId).regionId))
-    if (stops.length && dayIndex === 0 && !dayRegions.has(startAreaId)) return null
-    if (stops.length && dayIndex === days - 1 && !dayRegions.has(endAreaId)) return null
+    if (!requiredRegionIds.length && stops.length && dayIndex === 0 && !dayRegions.has(startAreaId)) return null
+    if (!requiredRegionIds.length && stops.length && dayIndex === days - 1 && !dayRegions.has(endAreaId)) return null
 
     cleanDays.push({
       theme: clean(day.theme, 80),

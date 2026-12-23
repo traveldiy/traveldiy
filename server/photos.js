@@ -43,6 +43,7 @@ export async function placePhotos(destinationId, placeId) {
     url: place.image, alt: place.imageAlt, author: place.imageCredit.author, source: place.imageCredit.source,
     license: place.imageCredit.license, licenseUrl: place.imageCredit.licenseUrl,
   }] : []
+  if (place.curatedPhotosOnly) return curated
   let found = []
   try {
     found = await searchCommons(`${place.name.replace(/\(.*?\)/g, '')} ${destination.name}`)

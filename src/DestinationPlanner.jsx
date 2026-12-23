@@ -15,6 +15,8 @@ import StayChoice from './StayChoice'
 import StayPlanner from './StayPlanner'
 import PlaceDetailsModal from './PlaceDetailsModal'
 import GroupPlacesModal from './GroupPlacesModal'
+import DestinationMap from './DestinationMap.jsx'
+import PhotoCredit from './PhotoCredit'
 import { scrollToSection } from './scrollToSection'
 import {
   normalizeWorkingItinerary,
@@ -52,11 +54,7 @@ function PlaceImage({ place }) {
         <span className="place-category">{place.category}</span>
       </div>
       {place.imageCredit && (
-        <p className="place-image-credit">
-          Photo: <a href={place.imageCredit.source} target="_blank" rel="noreferrer">{place.imageCredit.author}</a>
-          {' · '}<a href={place.imageCredit.licenseUrl} target="_blank" rel="noreferrer">{place.imageCredit.license}</a>
-          {' · '}cropped
-        </p>
+        <p className="place-image-credit"><PhotoCredit credit={place.imageCredit} /></p>
       )}
     </>
   )
@@ -587,8 +585,8 @@ export default function DestinationPlanner({
         workingItineraryHref={!keralaAreaId && mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
         onGetWorkingItinerary={!keralaAreaId ? () => openWorkingItinerary(mostRecentSavedTrip) : undefined}
       />
-      <main className="destination-page" id="top" data-background-tone="dark" style={{ '--destination-image': `url("${destination.image}")` }}>
-        <section className="destination-hero" style={{ '--destination-image': `url("${destination.heroImage || destination.image}")` }}>
+      <main className="destination-page" id="top" data-background-tone="dark">
+        <section className="destination-hero" data-background-tone="light">
           <div className="destination-hero-content">
             {keralaAreaId ? (
               <a className="destination-back" href={keralaReturnHash} onClick={(event) => {
@@ -611,10 +609,7 @@ export default function DestinationPlanner({
               {keralaAreaId ? 'Choose attractions' : 'Explore the guide'} <span aria-hidden="true">↓</span>
             </a>
           </div>
-          <div className="destination-hero-caption">
-            <span>{destination.name.toUpperCase()}</span>
-            <span>{destination.label.toUpperCase()}</span>
-          </div>
+          <DestinationMap destination={destination} areaId={keralaAreaId} onOpenPlace={setDetailPlace} />
         </section>
 
         <section className="planner-workspace" aria-label={`${destination.name} trip planner`}>
@@ -654,27 +649,34 @@ export default function DestinationPlanner({
               </div>
               {isMobile ? (
                 <div className="explore-cards">
-                  {placeGroups.map(([groupName, groupPlaces]) => (
-                    <button
-                      type="button"
-                      key={groupName}
-                      className="explore-card"
-                      onClick={() => setExploreGroup({ title: `Explore ${groupName}`, places: groupPlaces })}
-                    >
-                      <div className="explore-card-image">
-                        {groupPlaces[0]?.image ? (
-                          <ExploreImage src={groupPlaces[0].image} alt={groupPlaces[0].imageAlt} priority={groupName === 'Cafés'} />
-                        ) : (
-                          <span className="explore-card-placeholder">Photos coming soon</span>
-                        )}
-                      </div>
-                      <div className="explore-card-content">
-                        <h2>Explore {groupName}</h2>
-                        <p>{groupPlaces.length} place{groupPlaces.length !== 1 ? 's' : ''}</p>
-                        <span className="explore-card-arrow"><Arrow diagonal /></span>
-                      </div>
-                    </button>
-                  ))}
+                  {placeGroups.map(([groupName, groupPlaces]) => {
+                    const cover = groupPlaces.find((place) => place.image) || groupPlaces[0]
+                    return (
+                    <div key={groupName}>
+                      <button
+                        type="button"
+                        className="explore-card"
+                        onClick={() => setExploreGroup({ title: `Explore ${groupName}`, places: groupPlaces })}
+                      >
+                        <div className="explore-card-image">
+                          {cover?.image ? (
+                            <ExploreImage src={cover.image} alt={cover.imageAlt} priority={groupName === 'Cafés'} />
+                          ) : (
+                            <span className="explore-card-placeholder">Photos coming soon</span>
+                          )}
+                        </div>
+                        <div className="explore-card-content">
+                          <h2>Explore {groupName}</h2>
+                          <p>{groupPlaces.length} place{groupPlaces.length !== 1 ? 's' : ''}</p>
+                          <span className="explore-card-arrow"><Arrow diagonal /></span>
+                        </div>
+                      </button>
+                      {cover?.imageCredit && (
+                        <p className="place-image-credit"><PhotoCredit credit={cover.imageCredit} /></p>
+                      )}
+                    </div>
+                    )
+                  })}
                 </div>
               ) : (
                 <>
@@ -705,16 +707,18 @@ export default function DestinationPlanner({
                               <span className="place-duration">{place.duration}</span>
                             </div>
                             <p>{place.description}</p>
+                            {place.locationPending && <p>Map location pending; this place cannot be added to a trip yet.</p>}
                             <button
                               type="button"
                               className={isSelected ? 'place-add is-added' : 'place-add'}
                               aria-pressed={isSelected}
+                              disabled={place.locationPending}
                               onClick={() => togglePlace(place.id)}
                             >
-                              {keralaAreaId
+                              {place.locationPending ? 'Location needed before planning' : keralaAreaId
                                 ? isSelected ? 'Favorite selected' : 'Add to Kerala favorites'
                                 : isSelected ? 'Added to your trip' : 'Add to my trip'}
-                              <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>
+                              {!place.locationPending && <span aria-hidden="true">{isSelected ? '✓' : '+'}</span>}
                             </button>
                           </div>
                         </article>
@@ -740,7 +744,9 @@ export default function DestinationPlanner({
                 />
               ) : (
                 <>
-              <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
+              {(Number(days) !== 1 || stayChoice.own || stayState.stays.length > 0) && (
+                <StayChoice destination={destination} user={user} value={stayChoice} onChange={changeStayChoice} placeIds={selectedIds} />
+              )}
               <div className="planner-sidebar-heading"><br/>
               <p className="eyebrow"><span><Star /></span> YOUR TRIP, YOUR PACE</p>
               <h2>Shape your <em>plan.</em></h2>
@@ -809,6 +815,7 @@ export default function DestinationPlanner({
                   <input type="time" required value={startTime} onChange={(event) => { setStartTime(event.target.value); setDraft(null) }} />
                 </label>
               </div>
+              {Number(days) === 1 && <p className="form-note">A one-day trip does not need an overnight stay.</p>}
               {weather.daily?.length > 0 && (
                 <div className="weather-forecast" aria-live="polite">
                   <p className="weather-forecast-title">
@@ -900,7 +907,7 @@ export default function DestinationPlanner({
           </aside>
         </section>
 
-        {!keralaAreaId && draft && (
+        {!keralaAreaId && draft && draft.length > 1 && (
           <StayPlanner
             key={`${destination.id}:${openedTripId || 'draft'}:${stayPlannerVersion}`}
             destination={destination}

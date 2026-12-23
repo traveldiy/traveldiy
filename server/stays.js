@@ -30,6 +30,7 @@ function pickPlaces(destination, placeIds) {
   if (!Array.isArray(placeIds) || !placeIds.length || placeIds.length > 30) throw new ApiError(400, 'Choose at least one valid place.')
   const places = [...new Set(placeIds)].map((id) => destination.places.find((place) => place.id === id))
   if (places.some((place) => !place)) throw new ApiError(400, 'Choose at least one valid place.')
+  if (places.some((place) => place.locationPending)) throw new ApiError(422, 'A selected place needs a verified map location before it can be used for planning.')
   return places
 }
 

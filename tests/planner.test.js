@@ -90,6 +90,119 @@ test('Kerala planner is deterministic and never double-books a day', () => {
   }
 })
 
+test('a one-day Kerala trip can be planned without a stay', () => {
+  const { result } = plan({
+    days: 1,
+    startArea: 'kochi',
+    endArea: 'kochi',
+    requiredRegionIds: ['kochi'],
+  })
+  assert.ok(result)
+  assert.equal(result.days.length, 1)
+  assert.ok(result.days[0].stops.length > 0)
+  assert.ok(result.days[0].stops.every((stop) => keralaTripDestination.places.find((place) => place.id === stop.placeId)?.regionId === 'kochi'))
+})
+
+test('selected sightseeing areas exclude unselected arrival and departure areas', () => {
+  const placeById = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+  for (const body of [
+    { days: 1, startArea: 'kochi', endArea: 'kochi', requiredRegionIds: ['munnar'], mustVisitPlaceIds: ['munnar-tea-museum'] },
+    { days: 3, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: ['munnar'] },
+    { days: 2, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: ['varkala', 'trivandrum'] },
+  ]) {
+    const { input, result } = plan(body)
+    assert.ok(input.places.every((place) => body.requiredRegionIds.includes(place.regionId)))
+    assert.ok(result.days.every((day) => body.requiredRegionIds.includes(keralaPlanningAreas.find((area) => area.name === day.overnightArea)?.id)))
+    assert.ok(result.days.flatMap((day) => day.stops).every((stop) => body.requiredRegionIds.includes(placeById.get(stop.placeId).regionId)))
+    assert.ok(!result.summary.includes('Kochi'))
+  }
+})
+
+test('a selected area with too few available places does not pull in other regions', () => {
+  assert.throws(() => plan({
+    days: 14, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: ['varkala'],
+  }), (error) => error.status === 422 && /selected areas/.test(error.message))
+})
+
+test('without selected areas the planner can still choose other areas around the route', () => {
+  const { result } = plan({ days: 2, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: [] })
+  assert.equal(result.days[0].overnightArea, 'Kochi')
+  assert.equal(result.days[1].overnightArea, 'Trivandrum')
+})
+
+test('a Munnar-only itinerary can add the Kochi airport as an arrival point', () => {
+  const { result } = plan({
+    days: 2, startArea: 'kochi', endArea: 'kochi', requiredRegionIds: ['munnar'],
+  })
+  const action = {
+    type: 'arrival', day: 1, time: '07:00',
+    location: { name: 'Cochin International Airport', lat: 10.152, lng: 76.4019, kind: 'airport' },
+  }
+  const itinerary = {
+    version: 1, destinationId: 'kerala', startDate: baseBody.startDate, startTime: '09:00',
+    days: 2, travelers: 2, transport: 'DRIVE', dietPreference: 'ANY',
+    tripPreferences: { interests: baseBody.interests, requiredRegionIds: ['munnar'], mustVisitPlaceIds: [], pace: 'balanced', startArea: 'kochi', endArea: 'kochi' },
+    schedule: result.days.map((day, index) => ({ label: `Day ${index + 1}`, ...day })),
+  }
+  const parsed = parseKeralaItineraryEditRequest({ itinerary, action })
+  const edited = applyKeralaEdit(parsed.itinerary, action).itinerary
+  const validated = validateKeralaItinerary(edited, {
+    places: keralaTripDestination.places, days: 2, requiredRegionIds: ['munnar'],
+    mustVisitPlaceIds: [], minStopsPerDay: 0, startAreaId: 'kochi', endAreaId: 'kochi', allowEmptyDays: true,
+  })
+  assert.ok(validated)
+  assert.equal(validated.days[0].arrivalPoint.name, 'Cochin International Airport')
+  assert.ok(validated.days.flatMap((day) => day.stops).every((stop) => (
+    keralaTripDestination.places.find((place) => place.id === stop.placeId).regionId === 'munnar'
+  )))
+})
+
+test('Munnar plans group nearby circuit stops', () => {
+  const { result } = plan({
+    days: 2,
+    startArea: 'munnar',
+    endArea: 'munnar',
+    requiredRegionIds: ['munnar'],
+    interests: ['scenic', 'nature'],
+  })
+  const places = new Map(keralaTripDestination.places.map((place) => [place.id, place]))
+  const circuits = result.days.map((day) => new Set(day.stops.map((stop) => places.get(stop.placeId).circuitId)))
+  assert.ok(circuits.every((day) => day.size === 1))
+  assert.notEqual([...circuits[0]][0], [...circuits[1]][0])
+  assert.ok(result.days.every((day) => day.theme.includes([...new Set(day.stops.map((stop) => places.get(stop.placeId).group))][0])))
+  assert.ok(result.days.flatMap((day) => day.stops).every((stop) => !places.get(stop.placeId).locationPending))
+  assert.ok(!result.days.flatMap((day) => day.stops).some((stop) => stop.placeId === 'seetha-devi-lake'))
+})
+
+test('Munnar plans preserve selected places across circuits and flag restricted access', () => {
+  const body = {
+    days: 2,
+    startArea: 'munnar',
+    endArea: 'munnar',
+    requiredRegionIds: ['munnar'],
+    mustVisitPlaceIds: ['seetha-devi-lake', 'mattupetty-dam'],
+  }
+  const { result } = plan(body)
+  const stops = result.days.flatMap((day) => day.stops)
+  assert.ok(body.mustVisitPlaceIds.every((id) => stops.some((stop) => stop.placeId === id)))
+  assert.match(stops.find((stop) => stop.placeId === 'seetha-devi-lake').tip, /permission/i)
+})
+
+test('places awaiting map locations cannot be planned or added by edit', () => {
+  const body = {
+    ...baseBody,
+    days: 1,
+    startArea: 'munnar',
+    endArea: 'munnar',
+    requiredRegionIds: ['munnar'],
+    mustVisitPlaceIds: ['periyakanal-falls'],
+  }
+  assert.throws(() => parseKeralaPlanRequest(body), (error) => error.status === 422 && /map location/.test(error.message))
+  const { itinerary } = editInput({ type: 'add_place', placeId: 'periyakanal-falls', day: 1 })
+  assert.throws(() => applyKeralaEdit(itinerary, { type: 'add_place', placeId: 'periyakanal-falls', day: 1 }),
+    (error) => error.status === 422 && /map location/.test(error.message))
+})
+
 test('Kerala planner rejects trips with more required areas than days', () => {
   assert.throws(() => plan({ days: 2, startArea: 'kochi', endArea: 'trivandrum', requiredRegionIds: ['kochi', 'munnar', 'wayanad'] }), (error) => error.status === 422)
 })
@@ -117,7 +230,10 @@ test('destination planner uses every selected place once and valid overnight are
 })
 
 function editInput(action) {
-  const { input, result } = plan({ days: 5, startArea: 'kochi', endArea: 'munnar', requiredRegionIds: ['kochi', 'munnar'], mustVisitPlaceIds: [] })
+  const input = parseKeralaPlanRequest({ ...baseBody, days: 5, startArea: 'kochi', endArea: 'munnar', requiredRegionIds: ['kochi', 'munnar'], mustVisitPlaceIds: [] })
+  const fixtureMunnarIds = new Set(['munnar-tea-country', 'eravikulam-national-park', 'mattupetty-dam', 'top-station'])
+  input.places = input.places.filter((place) => place.regionId !== 'munnar' || fixtureMunnarIds.has(place.id))
+  const result = validateKeralaItinerary(planKeralaItinerary(input), input)
   const itinerary = {
     version: 1,
     destinationId: 'kerala',

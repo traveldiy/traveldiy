@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { doc, getDoc } from 'firebase/firestore'
 import { getDownloadURL, ref } from 'firebase/storage'
 import { db, storage } from './firebase'
+import PhotoCredit from './PhotoCredit'
 import './PlaceDetailsModal.css'
 
 export default function PlaceDetailsModal({ destinationId, place, onClose }) {
   const dialog = useRef(null)
-  const [result, setResult] = useState({ loading: true, details: null, error: '' })
+  const [result, setResult] = useState({ loading: !place.details, details: place.details || null, error: '' })
 
   useEffect(() => {
     const element = dialog.current
@@ -14,6 +15,10 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
   }, [])
 
   useEffect(() => {
+    if (place.details) {
+      setResult({ loading: false, details: place.details, error: '' })
+      return undefined
+    }
     let active = true
     async function loadDetails() {
       try {
@@ -27,7 +32,7 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
     }
     loadDetails()
     return () => { active = false }
-  }, [destinationId, place.id])
+  }, [destinationId, place.id, place.details])
 
   const { details, loading, error } = result
   return (
@@ -37,12 +42,19 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
       <div className="place-details-inner">
         <button type="button" className="place-details-close" aria-label="Close place details" onClick={onClose}>×</button>
         <h2 id="place-details-title">{details?.title || place.name}</h2>
+        {place.locationPending && <p role="status">Map location pending. This place cannot be added to an itinerary yet.</p>}
         {loading && <p role="status">Loading place details…</p>}
         {error && <p role="alert">{error}</p>}
         {!loading && !error && !details && <p>More details are not available yet.</p>}
         {details && (
           <>
             {details.description && <p>{details.description}</p>}
+            {place.details && place.image && place.imageCredit && (
+              <figure className="place-details-curated-photo">
+                <img src={place.image} alt={place.imageAlt} loading="lazy" />
+                <figcaption><PhotoCredit credit={place.imageCredit} /></figcaption>
+              </figure>
+            )}
             {details.images?.length > 0 && (
               <div className="place-details-images" aria-label="Place photos">
                 {details.images.map((image) => <PlacePhoto key={image.path} image={image} />)}

@@ -43,6 +43,9 @@ export function parseKeralaPlanRequest(body) {
   })) {
     throw new ApiError(400, 'Choose valid must-visit places from your selected areas.')
   }
+  if (mustVisitPlaceIds.some((id) => placesById.get(id).locationPending)) {
+    throw new ApiError(422, 'A selected place needs a verified map location before it can be added to an itinerary.')
+  }
   if (mustVisitPlaceIds.length > days * 4) {
     throw new ApiError(422, `This plan is not viable for ${days} day${days === 1 ? '' : 's'} because ${mustVisitPlaceIds.length} must-visit places exceed the daily stop limit. Add days or choose fewer must-visit places.`)
   }
@@ -56,14 +59,16 @@ export function parseKeralaPlanRequest(body) {
   }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.startTime)) throw new ApiError(400, 'Start time is not valid.')
 
-  const routeAreaIds = [body.startArea, body.endArea]
-  const matchingPlaces = keralaTripDestination.places.filter((place) => (
-    place.interests.some((interest) => interests.includes(interest)) ||
-    requiredRegionIds.includes(place.regionId) ||
-    routeAreaIds.includes(place.regionId) ||
-    mustVisitPlaceIds.includes(place.id)
-  ))
+  const matchingPlaces = keralaTripDestination.places.filter((place) => !place.locationPending &&
+    (!place.manualSelectionOnly || mustVisitPlaceIds.includes(place.id)) &&
+    (requiredRegionIds.length
+      ? requiredRegionIds.includes(place.regionId)
+      : place.interests.some((interest) => interests.includes(interest)) ||
+        [body.startArea, body.endArea].includes(place.regionId)))
   if (matchingPlaces.length < days) {
+    if (requiredRegionIds.length) {
+      throw new ApiError(422, 'There are not enough available places in your selected areas for every trip day. Choose fewer days or add another area.')
+    }
     throw new ApiError(400, 'There are not enough matching places for every trip day. Add interests or choose fewer days.')
   }
 
@@ -133,7 +138,7 @@ export function parseKeralaItineraryEditRequest(body) {
     interests.some((id) => !interestIds.has(id)) ||
     mustVisitPlaceIds.some((id) => {
       const place = placesById.get(id)
-      return !place || !requiredRegionIds.includes(place.regionId)
+      return !place || place.locationPending || !requiredRegionIds.includes(place.regionId)
     }) ||
     mustVisitPlaceIds.length > days * 4 ||
     !areaIds.has(startArea) || !areaIds.has(endArea) ||
@@ -172,7 +177,7 @@ export function parseKeralaItineraryEditRequest(body) {
       ...(endPoint ? { endPoint } : {}),
       stops: day.stops.map((stop) => {
         const place = placesById.get(stop?.placeId)
-        if (!place || seenPlaceIds.has(place.id) ||
+        if (!place || place.locationPending || seenPlaceIds.has(place.id) ||
           (stop.startTime !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.startTime))) {
           throw new ApiError(400, 'The current itinerary contains an invalid or repeated place. Rebuild it and try again.')
         }

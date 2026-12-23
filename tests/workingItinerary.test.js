@@ -54,6 +54,17 @@ test('validates working itinerary places and retains only valid completion progr
   assert.equal('currency' in normalized, false)
 })
 
+test('a one-day working itinerary does not require an overnight stay', () => {
+  const saved = normalizeWorkingItinerary(trip({
+    destinationId: 'kerala',
+    stayState: { perNight: true, stays: [], assignments: [] },
+  }), keralaTripDestination)
+  const restored = restoreSavedItinerary({ destinationId: 'kerala', workingItinerary: saved }, 'trip-id', keralaTripDestination)
+  assert.equal(restored.days, 1)
+  assert.deepEqual(nightStaysFor(restored.stayState, restored.days), [])
+  assert.equal(restored.schedule[0].stops[0].placeId, 'chinese-fishing-nets')
+})
+
 test('restores a saved account itinerary using its Firestore ID', () => {
   const savedItinerary = trip({ destinationId: 'kerala' })
   const restored = restoreSavedItinerary({

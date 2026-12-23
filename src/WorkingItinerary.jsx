@@ -286,7 +286,7 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
               </section>
 
               {itinerary.schedule.map((day, dayIndex) => {
-                const perNightStays = itinerary.stayState.perNight
+                const perNightStays = itinerary.stayState.perNight || (itinerary.days === 1 && !nights.length)
                 const startStay = perNightStays ? (dayIndex > 0 ? nights[dayIndex - 1] : null) : stayForDay(nights, dayIndex, true)
                 const endStay = perNightStays ? (dayIndex < itinerary.schedule.length - 1 ? nights[dayIndex] : null) : stayForDay(nights, dayIndex, false)
                 const hasStartStep = (day.stops.length > 0 || day.arrivalPoint) && (!perNightStays || day.arrivalPoint || startStay)
@@ -312,7 +312,7 @@ export default function WorkingItinerary({ destination, savedTripId = null }) {
                       )}
                     </header>
                     {day.travelNote && <p className="working-day-travel-note">{day.travelNote}</p>}
-                    {day.overnightArea && !day.endPoint && (!perNightStays || dayIndex < itinerary.schedule.length - 1) && <p className="working-day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
+                    {itinerary.days > 1 && day.overnightArea && !day.endPoint && (!perNightStays || dayIndex < itinerary.schedule.length - 1) && <p className="working-day-overnight-note">{perNightStays ? 'Suggested overnight area: ' : 'Overnight around '}<strong>{day.overnightArea}</strong></p>}
                     {(day.arrivalPoint || day.endPoint || (perNightStays && (startStay || endStay))) && (
                       <DayMap
                         places={dayPlaces[dayIndex]}

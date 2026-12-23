@@ -46,7 +46,7 @@ test('requests and filters Foreca daily forecast data for a known destination', 
 test('requests Kerala weather from the selected region coordinates', async () => {
   let requestUrl
   const destination = destinations.find((item) => item.id === 'kerala')
-  const munnarPlaces = destination.places.filter((place) => place.regionId === 'munnar')
+  const munnarPlaces = destination.places.filter((place) => place.regionId === 'munnar' && !place.locationPending)
   const lat = munnarPlaces.reduce((sum, place) => sum + place.lat, 0) / munnarPlaces.length
   const lng = munnarPlaces.reduce((sum, place) => sum + place.lng, 0) / munnarPlaces.length
 
