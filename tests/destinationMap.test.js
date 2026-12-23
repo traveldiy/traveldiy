@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { destinationSketch, mappedDestinationPlaces } from '../src/destinationMapUtils.js'
+import { munnarPlaces } from '../src/munnarPlaces.js'
+import { readFileSync } from 'node:fs'
 
 test('only plots places with valid, confirmed coordinates', () => {
   const valid = { id: 'valid', lat: 9.96, lng: 76.24 }
@@ -47,4 +49,17 @@ test('keeps crowded places in the result when there is no space for another pin'
   assert.equal(pins.length, places.length)
   assert.ok(pins.some(({ pin }) => pin === null))
   assert.deepEqual(pins.map(({ place }) => place.id), places.map(({ id }) => id))
+})
+
+test('newly located Munnar attractions appear as separate map pins', () => {
+  const outlines = JSON.parse(readFileSync(new URL('../src/destinationOutlines.json', import.meta.url), 'utf8'))
+  const { pins } = destinationSketch(outlines.munnar, mappedDestinationPlaces(munnarPlaces))
+  for (const id of [
+    'carmelagiri-elephant-park', 'lockhart-gap-viewpoint', 'chinnakanal-waterfalls',
+    'vattavada-strawberry-farm', 'vattavada-beauty-viewpoint', 'kolukkumalai-jeep-point',
+    'muniyara-dolmens', 'bhramaram-viewpoint',
+  ]) {
+    assert.ok(pins.some(({ place, pin }) => place.id === id && pin), id)
+  }
+  assert.ok(!pins.some(({ place }) => place.id === 'periyakanal-falls'))
 })

@@ -49,13 +49,16 @@ function normalized(value) {
   return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
+function placeNames(place) {
+  return [place.name, ...(place.aliases || [])].map(normalized)
+}
+
 function mentionedPlaces(text) {
   const input = ` ${normalized(text)} `
-  const matches = keralaTripDestination.places.filter((place) => {
-    const name = normalized(place.name)
+  const matches = keralaTripDestination.places.filter((place) => placeNames(place).some((name) => {
     const tokens = name.split(' ')
     return input.includes(` ${name} `) || (tokens.length > 3 && input.includes(` ${tokens.slice(0, 3).join(' ')} `))
-  })
+  }))
   return matches.filter((place) => !matches.some((other) =>
     other.id !== place.id && normalized(other.name).length > normalized(place.name).length &&
     ` ${normalized(other.name)} `.includes(` ${normalized(place.name)} `)))
@@ -124,9 +127,10 @@ export function interpretKeralaEdit(request, itinerary) {
   if (!swap && places.length) {
     let remaining = ` ${normalized(text)} `
     for (const place of places) {
-      const name = normalized(place.name)
-      const prefix = name.split(' ').slice(0, 3).join(' ')
-      remaining = remaining.replace(` ${name} `, ' ').replace(` ${prefix} `, ' ')
+      for (const name of placeNames(place)) {
+        const prefix = name.split(' ').slice(0, 3).join(' ')
+        remaining = remaining.replace(` ${name} `, ' ').replace(` ${prefix} `, ' ')
+      }
     }
     if (/\band\b/.test(remaining)) throw new ApiError(422, 'Please request one change at a time so nothing is changed unintentionally.')
   }

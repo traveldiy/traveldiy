@@ -42,6 +42,7 @@ export async function placePhotos(destinationId, placeId) {
   const curated = place.image && place.imageCredit ? [{
     url: place.image, alt: place.imageAlt, author: place.imageCredit.author, source: place.imageCredit.source,
     license: place.imageCredit.license, licenseUrl: place.imageCredit.licenseUrl,
+    ...(place.imageCredit.caption ? { caption: place.imageCredit.caption } : {}),
   }] : []
   if (place.curatedPhotosOnly) return curated
   let found = []

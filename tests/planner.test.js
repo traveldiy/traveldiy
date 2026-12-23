@@ -188,6 +188,29 @@ test('Munnar plans preserve selected places across circuits and flag restricted 
   assert.match(stops.find((stop) => stop.placeId === 'seetha-devi-lake').tip, /permission/i)
 })
 
+test('newly located Munnar places can all be selected and routed', () => {
+  const mustVisitPlaceIds = [
+    'carmelagiri-elephant-park', 'lockhart-gap-viewpoint', 'chinnakanal-waterfalls',
+    'vattavada-strawberry-farm', 'vattavada-beauty-viewpoint', 'kolukkumalai-jeep-point',
+    'muniyara-dolmens', 'bhramaram-viewpoint',
+  ]
+  const { input, result } = plan({
+    days: 4, startArea: 'munnar', endArea: 'munnar', requiredRegionIds: ['munnar'], mustVisitPlaceIds,
+  })
+  const stops = result.days.flatMap((day) => day.stops)
+  for (const id of mustVisitPlaceIds) {
+    const place = input.places.find((item) => item.id === id)
+    assert.ok(place && !place.locationPending && Number.isFinite(place.lat) && Number.isFinite(place.lng), id)
+    assert.ok(place.mapsUrl?.startsWith('https://maps.app.goo.gl/'), id)
+    assert.ok(stops.some((stop) => stop.placeId === id), id)
+  }
+  const safari = input.places.find((place) => place.id === 'kolukkumalai-jeep-point')
+  const safariStop = stops.find((stop) => stop.placeId === safari.id)
+  assert.equal(parseDurationMinutes(safari.duration), 270)
+  assert.match(safariStop.tip, /4:00 AM/)
+  assert.ok(safariStop.startTime >= '09:00')
+})
+
 test('places awaiting map locations cannot be planned or added by edit', () => {
   const body = {
     ...baseBody,
@@ -413,6 +436,9 @@ test('natural language changes resolve to supported deterministic edits', () => 
   const cases = [
     ['Move Fort Kochi Beach to day 3', { type: 'move_place', placeId: 'fort-kochi-beach', day: 3 }],
     ['Remove Fort Kochi Beach from day 2', { type: 'remove_place', placeId: 'fort-kochi-beach' }],
+    ['Remove Strawberry Farm', { type: 'remove_place', placeId: 'vattavada-strawberry-farm' }],
+    ['Add Muniyara Dolmens to day 2', { type: 'add_place', placeId: 'muniyara-dolmens', day: 2 }],
+    ['Add Kolukkumalai Jeep Safari to day 3', { type: 'add_place', placeId: 'kolukkumalai-jeep-point', day: 3 }],
     ['Make the third day a free day', { type: 'clear_day', day: 3 }],
     ['Swap day 2 and day 3', { type: 'swap_days', day: 2, withDay: 3 }],
     ['Swap days 2 and 3', { type: 'swap_days', day: 2, withDay: 3 }],

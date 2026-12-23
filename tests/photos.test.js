@@ -14,6 +14,12 @@ test('Munnar photos use the curated image and attribution without an unrelated s
       ...photo.imageCredit,
     }])
     assert.deepEqual(await placePhotos('kerala', 'periyakanal-falls'), [])
+    const nearby = munnarPhotos['vattavada-beauty-viewpoint']
+    assert.deepEqual(await placePhotos('kerala', 'vattavada-beauty-viewpoint'), [{
+      url: nearby.image,
+      alt: nearby.imageAlt,
+      ...nearby.imageCredit,
+    }])
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -199,9 +199,9 @@ function layoutDays(groups, { startMin, transport, initialFrom = null, minStops,
 
 export function placeTip(place) {
   const sentence = /^[^.!?]+[.!?]?/.exec((place.description || '').trim())?.[0]?.trim()
-  const tip = sentence && sentence.length >= 12
+  const tip = place.tip || (sentence && sentence.length >= 12
     ? sentence
-    : `Allow ${place.duration || 'a short visit'} here and confirm opening hours locally.`
+    : `Allow ${place.duration || 'a short visit'} here and confirm opening hours locally.`)
   return tip.length > 240 ? `${tip.slice(0, 237)}…` : tip
 }
 

@@ -42,6 +42,7 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
       <div className="place-details-inner">
         <button type="button" className="place-details-close" aria-label="Close place details" onClick={onClose}>×</button>
         <h2 id="place-details-title">{details?.title || place.name}</h2>
+        {place.mapsUrl && <p><a href={place.mapsUrl} target="_blank" rel="noreferrer">View location on Google Maps</a></p>}
         {place.locationPending && <p role="status">Map location pending. This place cannot be added to an itinerary yet.</p>}
         {loading && <p role="status">Loading place details…</p>}
         {error && <p role="alert">{error}</p>}
@@ -49,6 +50,7 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
         {details && (
           <>
             {details.description && <p>{details.description}</p>}
+            {details.duration && <p>Recommended time: {details.duration}</p>}
             {place.details && place.image && place.imageCredit && (
               <figure className="place-details-curated-photo">
                 <img src={place.image} alt={place.imageAlt} loading="lazy" />
@@ -77,6 +79,12 @@ export default function PlaceDetailsModal({ destinationId, place, onClose }) {
                 <h3>Watch the video</h3>
                 <iframe className="place-details-video" title={`Video: ${details.title || place.name}`} src={`https://www.youtube-nocookie.com/embed/${details.video}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
                 <a href={`https://www.youtube.com/watch?v=${details.video}`} target="_blank" rel="noreferrer">Watch on YouTube</a>
+              </section>
+            )}
+            {details.additionalVideos?.length > 0 && (
+              <section>
+                <h3>More videos</h3>
+                <ul>{details.additionalVideos.map((video) => <li key={video}><a href={`https://www.youtube.com/watch?v=${encodeURIComponent(video)}`} target="_blank" rel="noreferrer">Watch on YouTube</a></li>)}</ul>
               </section>
             )}
           </>
