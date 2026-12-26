@@ -1,7 +1,7 @@
 import { destinations } from '../src/destinations.js'
 import { hotels, typicalNightlyUsd } from '../src/hotels.js'
 import { estimateTrip, stayAdvice } from './estimate.js'
-import { exchangeRates, fuelPrice, geocode, roadMatrix, searchPlaces, fuzzyPlaces, searchLodgings } from './external.js'
+import { exchangeRates, fuelPrice, geocode, roadMatrix, searchPlaces, fuzzyPlaces, searchLodgingsNear } from './external.js'
 import { keralaPlanningAreas } from '../src/keralaPlaces.js'
 
 export class ApiError extends Error {
@@ -131,7 +131,7 @@ function distanceKm(a, b) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-export function rankNightStays(stays, lastPlace, nextPlace) {
+export function rankNightStays(stays, lastPlace, nextPlace, limit = 6) {
   const ranked = stays.map((stay, index) => ({
     stay,
     index,
@@ -141,7 +141,7 @@ export function rankNightStays(stays, lastPlace, nextPlace) {
   const result = []
   for (const { stay } of ranked) {
     if (!result.some((item) => distanceKm(item, stay) < 0.05 && item.name.toLowerCase() === stay.name.toLowerCase())) result.push(stay)
-    if (result.length === 6) break
+    if (result.length === limit) break
   }
   return result
 }
@@ -155,9 +155,23 @@ export async function recommendNightStays(body) {
     (body.nextPlaceId != null && typeof body.nextPlaceId !== 'string')) throw new ApiError(400, 'The itinerary is not valid.')
   const places = pickPlacesAllowEmpty(destination, body.placeIds)
   const nextPlace = body.nextPlaceId ? pickPlaces(destination, [body.nextPlaceId])[0] : null
-  const { lat, lng } = BOUNDS.kerala
-  const stays = await searchLodgings(body.overnightArea, [lng[0], lat[0], lng[1], lat[1]])
-  return { stays: rankNightStays(stays, places.at(-1), nextPlace) }
+  const center = await geocode(`${body.overnightArea}, Kerala, India`, COUNTRY.kerala)
+  if (!validKeralaPoint(center)) throw new ApiError(404, `Could not locate ${body.overnightArea}. Choose a locality instead.`)
+  const stays = (await searchLodgingsNear(center)).filter((stay) => distanceKm(center, stay) <= 5)
+  return { stays: rankNightStays(stays, places.at(-1) || center, nextPlace, 500) }
+}
+
+function validKeralaPoint(point) {
+  const bounds = BOUNDS.kerala
+  return point && Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+    point.lat >= bounds.lat[0] && point.lat <= bounds.lat[1] &&
+    point.lng >= bounds.lng[0] && point.lng <= bounds.lng[1]
+}
+
+export async function localityStays(body) {
+  if (body.destinationId !== 'kerala' || !validKeralaPoint(body.location)) throw new ApiError(400, 'Choose a valid locality in Kerala.')
+  const stays = (await searchLodgingsNear(body.location)).filter((stay) => distanceKm(body.location, stay) <= 5)
+  return { stays: rankNightStays(stays, body.location, null, 500) }
 }
 
 export async function lookupStay(body) {

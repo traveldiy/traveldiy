@@ -1,4 +1,4 @@
-// Free public data sources: OSRM (road routing), Nominatim (geocoding),
+// Free public data sources: OSRM (road routing), Nominatim (geocoding), Overpass (lodging),
 // open.er-api.com (exchange rates) and public fuel-price pages. Results are cached
 // to stay within each service's fair-use policy.
 const USER_AGENT = 'traveldiy-prototype/1.0 (trip planning demo)'
@@ -74,19 +74,21 @@ export function fuzzyPlaces(query, box) {
   })
 }
 
-export function searchLodgings(area, box) {
-  return cached(`lodgings:${box.join(',')}:${area.toLowerCase()}`, 24 * HOUR, async () => {
-    const params = new URLSearchParams({ q: `hotel ${area} Kerala`, limit: '30', bbox: box.join(',') })
-    const data = await getJson(`https://photon.komoot.io/api/?${params}`)
-    const types = new Set(['hotel', 'hostel', 'guest_house', 'motel', 'apartment', 'resort'])
-    const [west, south, east, north] = box
-    return (data.features || []).flatMap(({ properties: p, geometry }) => {
-      const [lng, lat] = geometry?.coordinates || []
-      const parts = [p?.name, p?.street, p?.district, p?.city, p?.county, p?.state].filter(Boolean)
-      if (!p?.name || !['tourism', 'leisure'].includes(p.osm_key) || !types.has(p.osm_value) ||
-        !parts.join(' ').toLowerCase().includes(area.toLowerCase()) ||
-        !Number.isFinite(lat) || !Number.isFinite(lng) || lat < south || lat > north || lng < west || lng > east) return []
-      return [{ name: p.name.slice(0, 120), lat, lng, displayName: parts.join(', ').slice(0, 300) }]
+export function searchLodgingsNear({ lat, lng }) {
+  return cached(`lodgings-near:${lat}:${lng}`, 24 * HOUR, async () => {
+    const query = `[out:json][timeout:15];(nwr(around:5000,${lat},${lng})["tourism"~"^(hotel|hostel|guest_house|motel|apartment|resort)$"]["name"];nwr(around:5000,${lat},${lng})["leisure"="resort"]["name"];);out center 500;`
+    const params = new URLSearchParams({ data: query })
+    const data = await getJson(`https://overpass.openstreetmap.fr/api/interpreter?${params}`)
+    if (!Array.isArray(data.elements) || data.remark) throw new Error('OpenStreetMap lodging data is unavailable')
+    return data.elements.flatMap((element) => {
+      const tags = element.tags || {}
+      const lat = element.lat ?? element.center?.lat
+      const lng = element.lon ?? element.center?.lon
+      if (typeof tags.name !== 'string' || !tags.name.trim() || !Number.isFinite(lat) || !Number.isFinite(lng)) return []
+      const stars = /^[1-5]$/.test(tags.stars) ? Number(tags.stars) : null
+      const tier = tags.tourism === 'hostel' ? 'hostel' : stars >= 3 ? `${stars}-star` : 'other'
+      const parts = [tags.name, tags['addr:street'], tags['addr:suburb'], tags['addr:city']].filter((part) => typeof part === 'string' && part.trim())
+      return [{ name: tags.name.trim().slice(0, 120), lat, lng, displayName: parts.join(', ').slice(0, 300), tier, stars }]
     })
   })
 }

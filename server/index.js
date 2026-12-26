@@ -2,7 +2,7 @@ import { placePhotos } from './photos.js'
 import { createServer } from 'node:http'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { destinations, keralaTripDestination } from '../src/destinations.js'
-import { ApiError as HttpError, estimateTripCosts, lookupStay, recommendNightStays, recommendStays, searchStays } from './stays.js'
+import { ApiError as HttpError, estimateTripCosts, localityStays, lookupStay, recommendNightStays, recommendStays, searchStays } from './stays.js'
 import { buildKeralaEditPrompt, buildKeralaPrompt, buildPrompt, itinerarySchema, keralaItinerarySchema, keralaPlanResponseSchema, validateItinerary, validateKeralaItinerary } from './itinerary.js'
 import { fetchForecaWeather, ForecaWeatherError } from './weather.js'
 import { parseKeralaItineraryEditRequest, parseKeralaPlanRequest } from './keralaPlan.js'
@@ -380,6 +380,7 @@ async function handleKeralaItineraryEdit(request, response) {
 const lookupRoutes = {
   '/api/stays/recommend': recommendStays,
   '/api/stays/nightly': recommendNightStays,
+  '/api/stays/locality': localityStays,
   '/api/stays/lookup': lookupStay,
   '/api/stays/search': searchStays,
   '/api/trip/estimate': estimateTripCosts,
