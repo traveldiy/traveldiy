@@ -585,7 +585,7 @@ export default function DestinationPlanner({
         workingItineraryHref={!keralaAreaId && mostRecentSavedTrip ? `#/itinerary/${destination.id}` : undefined}
         onGetWorkingItinerary={!keralaAreaId ? () => openWorkingItinerary(mostRecentSavedTrip) : undefined}
       />
-      <main className="destination-page" id="top" data-background-tone="dark">
+      <main className="destination-page" id="top" data-background-tone="light">
         <section className="destination-hero" data-background-tone="light">
           <div className="destination-hero-content">
             {keralaAreaId ? (
@@ -731,7 +731,7 @@ export default function DestinationPlanner({
 
           )}
 
-          <aside className={`planner-sidebar${keralaAreaId ? ' kerala-area-browser-sidebar' : ''}`} id="trip-planner" data-background-tone="dark">
+          <aside className={`planner-sidebar${keralaAreaId ? ' kerala-area-browser-sidebar' : ''}`} id="trip-planner" data-background-tone="light">
             <WeatherBackdrop condition={weather.condition} />
             <div className="planner-sidebar-content">
               {keralaAreaId ? (

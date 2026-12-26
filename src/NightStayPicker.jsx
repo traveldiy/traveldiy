@@ -25,10 +25,30 @@ function StayTiers({ tier, onChange }) {
 }
 
 function MappedStays({ results, tier, onChoose }) {
+  const [query, setQuery] = useState('')
+  const category = tier === 'all' ? results : results.filter((item) => item.tier === tier)
+  const search = query.trim().toLocaleLowerCase()
+  const matches = category.filter((item) => (
+    item.name.toLocaleLowerCase().includes(search) || item.displayName.toLocaleLowerCase().includes(search)
+  )).slice(0, 50)
+
+  return (
+    <>
+      {results.length > 0 && (
+        <label className="stay-own stay-results-search">
+          Search these stays
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Hotel name or address" />
+        </label>
+      )}
+      <MappedStayResults key={`${tier}:${query}`} results={results} category={category} matches={matches} onChoose={onChoose} />
+    </>
+  )
+}
+
+function MappedStayResults({ results, category, matches, onChoose }) {
   const [limit, setLimit] = useState(5)
-  const matches = (tier === 'all' ? results : results.filter((item) => item.tier === tier)).slice(0, 50)
   if (!matches.length) {
-    return <p className="stay-note" role="status">{results.length ? 'No stays in this category are mapped here. Try another category or All stays.' : 'No mapped stays were found within 5 km. Try a different locality.'}</p>
+    return <p className="stay-note" role="status">{!results.length ? 'No mapped stays were found within 5 km. Try a different locality.' : !category.length ? 'No stays in this category are mapped here. Try another category or All stays.' : 'No stays match your search. Try another name or address.'}</p>
   }
   const visible = matches.slice(0, limit)
   return (
@@ -135,7 +155,7 @@ function LocalityStayModal({ destination, tier, onTierChange, onChoose, onClose 
           <div className="stay-locality-results">
             <h3>Stays near {location.name}</h3>
             <StayTiers tier={tier} onChange={onTierChange} />
-            <MappedStays key={tier} results={results} tier={tier} onChoose={onChoose} />
+            <MappedStays results={results} tier={tier} onChoose={onChoose} />
           </div>
         )}
         <p className="stay-note">Stays are shown five at a time, up to 50 per category. Prices and availability are not provided. Star ratings and property types may be incomplete or outdated; confirm details before booking. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></p>
@@ -221,7 +241,7 @@ export default function NightStayPicker({ destination, day, nextDay, nightIndex,
             </div>
           </form>
           {error && <p className="stay-error" role="alert">{error}</p>}
-          {mode === 'recommend' ? results && <MappedStays key={tier} results={results} tier={tier} onChoose={choose} /> : results && (results.length ? (
+          {mode === 'recommend' ? results && <MappedStays results={results} tier={tier} onChoose={choose} /> : results && (results.length ? (
             <ul className="stay-list night-stay-results">
               {results.map((item) => (
                 <li className="stay-card" key={`${item.lat}:${item.lng}:${item.name}`}>

@@ -124,7 +124,7 @@ export function DayMap({ places, start, end, driving }) {
     })
     map.fitBounds(L.latLngBounds(latLngs).pad(0.3), { maxZoom: 16 })
 
-    const style = { color: '#2f6f4f', weight: 3, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }
+    const style = { color: '#703a45', weight: 3, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }
     const straight = L.polyline(latLngs, { ...style, dashArray: '2 7' }).addTo(map)
     const distanceLayer = L.layerGroup().addTo(map)
     const drawDistances = (meters, approximate) => {
@@ -208,7 +208,7 @@ export default function Itinerary({
         return (
         <section
           className={`itinerary-day${dayWeather ? ' has-day-weather' : ''}`}
-          data-background-tone="dark"
+          data-background-tone="light"
           key={`${day.label}-${index}`}
         >
           {dayWeather && <WeatherBackdrop condition={dayWeather.condition} />}

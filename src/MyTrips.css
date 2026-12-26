@@ -69,7 +69,7 @@
   border: 1px solid var(--travel-line);
   border-radius: 16px;
   background: var(--travel-paper);
-  box-shadow: 0 12px 32px #4a2d170a;
+  box-shadow: 0 12px 32px #4a17210a;
 }
 
 .my-trip-image {
@@ -82,7 +82,7 @@
 .my-trip-image::after {
   position: absolute;
   inset: 45% 0 0;
-  background: linear-gradient(transparent, #20170fe0);
+  background: linear-gradient(transparent, #20180fe0);
   content: '';
 }
 
@@ -99,7 +99,7 @@
   right: 12px;
   bottom: 14px;
   left: 12px;
-  color: #fffaf1;
+  color: #fff8f1;
   font-family: 'DM Serif Display', Georgia, serif;
   font-size: 20px;
 }
@@ -155,7 +155,7 @@
   padding: 8px 13px;
   border: 1px solid var(--travel-rust);
   border-radius: 999px;
-  color: #fffaf1;
+  color: #fff8f1;
   background: var(--travel-rust);
   font: inherit;
   font-size: 11px;
@@ -188,14 +188,14 @@
 }
 
 .my-trip-content .my-trip-delete:hover:not(:disabled) {
-  border-color: #b87867;
+  border-color: #b89067;
   color: #843e2e;
-  background: #f9e9e3;
+  background: #f9eee3;
 }
 
 .my-trip-content button:hover:not(:disabled),
 .my-trips-empty a:hover {
-  background: #85412b;
+  background: #852b3d;
 }
 
 .my-trip-content button:disabled {
@@ -222,7 +222,7 @@
 }
 
 .my-trips-message.is-error {
-  border-color: #d7a094;
+  border-color: #d7b694;
   color: #843e2e;
 }
 

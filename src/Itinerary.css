@@ -1,43 +1,43 @@
 .itinerary { min-width: 0; scroll-margin-top: 104px; }
-.itinerary-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 14px; color: #bdc9c1; font-size: 12px; }
-.itinerary-toolbar button { border: 1px solid #405147; border-radius: 999px; padding: 8px 16px; background: transparent; color: #e3ebe4; font: inherit; cursor: pointer; }
-.itinerary-toolbar button:hover { border-color: #a6e2ae; color: #a6e2ae; }
+.itinerary-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 14px; color: #cac3bc; font-size: 12px; }
+.itinerary-toolbar button { border: 1px solid #52483f; border-radius: 999px; padding: 8px 16px; background: transparent; color: #ebe7e3; font: inherit; cursor: pointer; }
+.itinerary-toolbar button:hover { border-color: #e5c4a3; color: #e5c4a3; }
 .itinerary .draft-disclaimer { font-size: 11px; }
-.itinerary-weather-note { margin: 0 0 12px; color: #bdc9c1; font-size: 11px; line-height: 1.5; }
-.itinerary-weather-note a { color: #b6efc4; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
-.itinerary-day { margin-top: 28px; border: 1px solid #405147; border-radius: 16px; padding: 20px; background: #111b16; }
-.itinerary-day.has-day-weather { position: relative; isolation: isolate; overflow: hidden; background: #111b1685; }
+.itinerary-weather-note { margin: 0 0 12px; color: #cac3bc; font-size: 11px; line-height: 1.5; }
+.itinerary-weather-note a { color: #f2d2b3; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.itinerary-day { margin-top: 28px; border: 1px solid #52483f; border-radius: 16px; padding: 20px; background: #1c1610; }
+.itinerary-day.has-day-weather { position: relative; isolation: isolate; overflow: hidden; background: #1c161085; }
 .itinerary-day.has-day-weather > :not(.weather-backdrop) { position: relative; z-index: 1; }
 .itinerary-day.has-day-weather .weather-backdrop { position: absolute; z-index: 0; inset: 0; border-radius: inherit; opacity: .4; }
 .itinerary-day-title { display: grid; gap: 4px; }
-.itinerary-day-weather { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; border: 1px solid #ffffff45; border-radius: 999px; padding: 7px 10px; color: #f1f5f1; background: #10191c99; font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.itinerary-day-weather { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; border: 1px solid #ffffff45; border-radius: 999px; padding: 7px 10px; color: #f5f3f1; background: #10191c99; font-size: 11px; font-weight: 600; letter-spacing: 0; }
 .itinerary-day-weather > span { font-size: 15px; }
 .itinerary-day .draft-day-heading span { font-size: 11px; }
 .itinerary-day .draft-day-heading strong { font-size: 15px; }
 .itinerary-day .itinerary-day-weather > span { font-size: 15px; }
-.day-map { height: 360px; margin: 16px 0 6px; border-radius: 12px; border: 1px solid #405147; z-index: 0; }
+.day-map { height: 360px; margin: 16px 0 6px; border-radius: 12px; border: 1px solid #52483f; z-index: 0; }
 .itinerary-stops { display: grid; gap: 26px; margin: 22px 0 0; padding: 0; list-style: none; }
 .itinerary-stops li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; }
-.stop-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #a6e2ae; color: #10201a; font: 700 13px 'Outfit', sans-serif; }
+.stop-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e5c4a3; color: #21180f; font: 700 13px 'Outfit', sans-serif; }
 .stop-body { min-width: 0; }
 .stop-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
-.stop-heading h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 20px; color: #eef3ee; }
+.stop-heading h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 20px; color: #f3f0ee; }
 .itinerary .draft-time { font-size: 12px; }
 .stop-photos { position: relative; margin-top: 12px; }
-.stop-photos--empty { padding: 22px; border: 1px dashed #405147; border-radius: 12px; color: #a9b8ad; font-size: 12px; text-align: center; }
-.stop-photo-track { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-color: #627568 #17231e; }
+.stop-photos--empty { padding: 22px; border: 1px dashed #52483f; border-radius: 12px; color: #b9b0a8; font-size: 12px; text-align: center; }
+.stop-photo-track { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-color: #766c61 #241d16; }
 .stop-photo-track li { display: block; flex: 0 0 min(100%, 440px); scroll-snap-align: start; margin: 0; }
-.stop-photo-track img { display: block; width: 100%; height: 250px; object-fit: cover; border-radius: 12px; background: #1d2b24; }
-.stop-photo-track small { display: block; margin-top: 6px; color: #8fa196; font-size: 10px; line-height: 1.4; }
+.stop-photo-track img { display: block; width: 100%; height: 250px; object-fit: cover; border-radius: 12px; background: #2c241c; }
+.stop-photo-track small { display: block; margin-top: 6px; color: #a2988e; font-size: 10px; line-height: 1.4; }
 .stop-photo-track small a { color: inherit; }
-.stop-photo-nav { position: absolute; top: 110px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(16, 32, 26, .85); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
-.stop-photo-nav:hover { background: #a6e2ae; color: #10201a; }
+.stop-photo-nav { position: absolute; top: 110px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(37, 25, 13, .85); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.stop-photo-nav:hover { background: #e5c4a3; color: #21180f; }
 .stop-photo-nav--prev { left: 8px; }
 .stop-photo-nav--next { right: 8px; }
-.itinerary .ai-tip { margin: 12px 0 0; color: #b6efc4; font-style: italic; font-size: 13px; }
+.itinerary .ai-tip { margin: 12px 0 0; color: #f2d2b3; font-style: italic; font-size: 13px; }
 
-.draft-plan .itinerary-note { margin: 0 0 14px; color: #bdc9c1; font-size: 11px; line-height: 1.6; }
-.draft-plan .back-to-places { display: block; width: 100%; margin-top: 10px; border: 1px solid #405147; border-radius: 999px; padding: 10px; background: transparent; color: #e3ebe4; font: inherit; font-size: 12px; cursor: pointer; }
+.draft-plan .itinerary-note { margin: 0 0 14px; color: #cac3bc; font-size: 11px; line-height: 1.6; }
+.draft-plan .back-to-places { display: block; width: 100%; margin-top: 10px; border: 1px solid #52483f; border-radius: 999px; padding: 10px; background: transparent; color: #ebe7e3; font: inherit; font-size: 12px; cursor: pointer; }
 
 @media (max-width: 640px) {
   .itinerary-day { padding: 14px; }
@@ -49,19 +49,19 @@
   .stop-photo-nav { top: 85px; }
 }
 
-.day-map.leaflet-container { background: #eef1ee; font-family: 'Outfit', sans-serif; }
-.stop-marker b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1f5a3d; color: #fff; border: 2px solid #fff; font: 700 11px 'Outfit', sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.day-map.leaflet-container { background: #f1f0ee; font-family: 'Outfit', sans-serif; }
+.stop-marker b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #5d1c29; color: #fff; border: 2px solid #fff; font: 700 11px 'Outfit', sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 .stop-marker--stay b { width: 26px; height: 26px; border-radius: 7px; background: #b2412e; font-size: 15px; }
-.stop-label { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 2px 6px; background: rgba(255, 255, 255, .9); color: #1d2b24; font: 600 11px 'Outfit', sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); pointer-events: none; }
+.stop-label { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 2px 6px; background: rgba(255, 255, 255, .9); color: #2c241c; font: 600 11px 'Outfit', sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); pointer-events: none; }
 .leaflet-control-attribution { font-size: 9px; }
-.day-stay-note { margin: 0 0 4px; color: #bdc9c1; font-size: 12px; }
+.day-stay-note { margin: 0 0 4px; color: #cac3bc; font-size: 12px; }
 .day-stay-note strong { color: #f4b4a8; }
 .day-travel-note, .day-overnight-note { margin: 8px 0 0; color: var(--adaptive-muted); font-size: 12px; line-height: 1.5; }
-.day-travel-note { padding: 10px 12px; border-left: 2px solid #c68d64; background: #1b261f; }
+.day-travel-note { padding: 10px 12px; border-left: 2px solid #c66478; background: #27201a; }
 .day-overnight-note strong { color: var(--adaptive-accent); }
 .stop-marker:not(.stop-marker--stay) .stop-label { display: none; }
 .stop-marker:not(.stop-marker--stay):hover { z-index: 1000 !important; }
 .stop-marker:not(.stop-marker--stay):hover .stop-label { display: block; }
 
 .leg-distance { pointer-events: none; }
-.leg-distance span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 999px; padding: 1px 7px; background: #2f6f4f; color: #fff; border: 1.5px solid #fff; font: 700 10px 'Outfit', sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.leg-distance span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 999px; padding: 1px 7px; background: #722c3a; color: #fff; border: 1.5px solid #fff; font: 700 10px 'Outfit', sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
